@@ -3,13 +3,19 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build && node scripts/normalize-export-rsc.mjs",
+    "build": "next build && node scripts/normalize-export-rsc.mjs && python3 scripts/motion.py",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "dev": "node build-hq.mjs && node local-hq.mjs",
+    "dev:next": "next dev",
+    "build:hq": "node build-hq.mjs",
+    "test:hq": "node build-hq.mjs && node test-hq.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/montserrat": "^6.0.1",
+    "@fontsource/archivo-black": "^6.0.0",
+    "@fontsource/ibm-plex-sans-arabic": "^6.0.0",
     "lucide-react": "latest",
     "next": "latest",
     "react": "latest",
