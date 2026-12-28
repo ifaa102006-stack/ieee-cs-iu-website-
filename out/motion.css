@@ -1,0 +1,107 @@
+@view-transition{navigation:auto}
+::view-transition-old(root){animation:leave .46s ease both}
+::view-transition-new(root){animation:sweep .58s cubic-bezier(.7,0,.2,1) both}
+@keyframes leave{to{transform:scale(.97);filter:brightness(.5)}}
+@keyframes sweep{from{clip-path:polygon(0 105%,100% 85%,100% 100%,0 100%)}to{clip-path:polygon(0 0,100% -20%,100% 100%,0 100%)}}
+header.sticky{background:#052339f5;backdrop-filter:blur(18px);box-shadow:none;border-color:#ffffff19}
+header img{border-radius:6px}
+header a,main a{transition:transform .34s,background .34s,box-shadow .34s,color .34s!important}
+header nav a:hover,main a:hover{transform:translateY(-3px)}
+main>section:has(#lab){background:radial-gradient(ellipse at 70% 48%,#103d54,transparent 50%),linear-gradient(120deg,#041c30,#031524);isolation:isolate}
+[dir=rtl] main>section:has(#lab){background:radial-gradient(ellipse at 30% 48%,#103d54,transparent 50%),#041b2e}
+main>section:has(#lab)>[aria-hidden]{display:none}
+main>section:has(#lab)::before{content:'';position:absolute;inset:0;background-image:radial-gradient(#addaff35 .9px,transparent 1px);background-size:26px 26px;mask-image:linear-gradient(100deg,transparent,#0009,transparent)}
+main>section:has(#lab)>.relative{padding-block:clamp(32px,6vh,90px)}
+.grid:has(>#orb){grid-template-columns:1.02fr 1fr;gap:0}
+.grid:has(>#orb)>.animate-reveal{grid-column:1;animation:none;margin:0;z-index:2}
+.grid:has(>#orb)>.animate-reveal-delay-1{display:none;grid-column:1/-1;width:min(100%,680px);margin:32px auto;scroll-margin-top:105px}
+.grid:has(>#orb)>.showlab{display:block}
+.grid:has(>#orb) .animate-reveal>div:first-child{border:0;background:none;padding:0;font:600 11px/1.6 monospace;letter-spacing:.13em;color:#9edcf5}
+.grid:has(>#orb) .animate-reveal>div:first-child span:first-child{box-shadow:0 0 16px #ffc243}
+main section:has(#lab) h1{font-size:clamp(44px,6.55vw,92px);letter-spacing:-.064em;line-height:.99;animation:none}
+[dir=rtl] main section:has(#lab) h1{font-size:clamp(42px,5.8vw,82px);letter-spacing:0;line-height:1.19}
+main section:has(#lab) h1 span{animation:rise .84s cubic-bezier(.18,.76,.17,1) both}
+main section:has(#lab) h1 span+span{animation-delay:.12s;color:#ffbd38}
+@keyframes rise{from{transform:translateY(35px);clip-path:inset(0 0 100% 0)}to{transform:none;clip-path:inset(-20%)}}
+main section:has(#lab) h1+p{max-width:495px;color:#c3d6e1;font-size:clamp(15px,1.2vw,18px);line-height:1.7}
+main section:has(#lab) a{border-radius:50px;padding:15px 23px}
+main section:has(#lab) a:first-child{background:#ffbd38;border-color:#ffbd38}
+#orb{position:relative;grid-area:1/2;direction:ltr;min-width:0;animation:arrive 1s ease both}
+@keyframes arrive{from{opacity:0;transform:scale(.76) rotate(-12deg)}}
+#orb canvas{display:block;width:100%;aspect-ratio:1.1;touch-action:pan-y;cursor:grab}
+#orb canvas:active{cursor:grabbing}
+#orb .controls{display:flex;align-items:center;justify-content:center;gap:8px}
+#orb button{cursor:pointer;color:white;border:1px solid #8ab9cd50;border-radius:40px;background:#092a41;min-height:42px;min-width:42px;font-size:16px}
+#orb button:hover{border-color:#ffbd38;color:#ffbd38}
+#orb button:first-child{font:bold 13px monospace;padding:0 19px;margin-right:9px}
+#orb button:first-child b{color:#ffbd38;margin-right:8px}
+main:has(#orb){display:flex;flex-direction:column}
+main:has(#orb)>section:first-child{order:-2}
+main:has(#orb)>section:nth-child(3){order:-1;background:#07273b;border-color:#92cde62b}
+main:has(#orb)>section:nth-child(3) span:first-child{color:#ffbd38;font-size:clamp(30px,3vw,50px)}
+main:has(#orb)>section:nth-child(2){background:#eaf6fa}
+main:has(#orb)>section:nth-child(2)>div{padding-block:64px}
+main article{transition:transform .4s,box-shadow .4s}
+main article:hover{transform:translateY(-5px)}
+@media(max-width:850px){
+.grid:has(>#orb){display:flex;flex-direction:column;gap:14px}
+#orb{width:min(100%,410px);order:1}
+.grid:has(>#orb)>.showlab{order:2}
+.grid:has(>#orb)>.animate-reveal{text-align:center}
+.grid:has(>#orb) .animate-reveal>div{justify-content:center}
+main section:has(#lab) h1{font-size:clamp(40px,10.8vw,70px)}
+main section:has(#lab) h1+p{margin-inline:auto;font-size:14px}
+main section:has(#lab) a{font-size:12px;padding:11px 13px}
+.grid:has(>#orb) .animate-reveal>*:not(:last-child){margin-bottom:15px}
+.grid:has(>#orb) .animate-reveal>div:first-child{font-size:9px}
+#orb canvas{width:min(100%,36vh);margin:auto}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after,::view-transition-old(root),::view-transition-new(root){animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* Chapter-wide scroll choreography */
+#readline{position:fixed;z-index:90;top:0;left:0;width:100%;height:4px;background:linear-gradient(90deg,#39d8ff,#ffbe39 76%,#fff3bb);box-shadow:0 0 13px #30cdff;pointer-events:none;transform-origin:left;scale:var(--read,0) 1}
+[dir=rtl] #readline{transform-origin:right}
+main>section:first-child.bg-tech-grid-dark:not(:has(#lab)){background:linear-gradient(115deg,#041b30,#093956);isolation:isolate}
+main>section:first-child:has(.ribbon)>div[aria-hidden]{display:none}
+.ribbon{position:absolute;inset-block:0;inset-inline-end:0;width:56%;height:100%;pointer-events:none;mask-image:linear-gradient(90deg,transparent,#000 48%);z-index:-1}
+[dir=rtl] .ribbon{transform:scaleX(-1)}
+main>section:has(.ribbon) h1,main>section:has(.ribbon) p{text-shadow:0 2px 9px #052239}
+@media(max-width:950px){.ribbon{opacity:.39;width:76%}}
+@media(max-width:600px){.ribbon{width:100%;height:53%;top:auto;opacity:.75}main>section:has(.ribbon)>.relative{padding-bottom:105px}}
+@media(prefers-reduced-motion:no-preference){
+ main>section:first-child:not(:has(#lab)) h1{animation:rise .8s cubic-bezier(.22,.74,.22,1) both}
+ main>section:first-child:not(:has(#lab)) p{animation:lift .66s .14s ease-out both}
+ @keyframes lift{from{opacity:0;translate:0 24px}}
+ @keyframes openCard{from{opacity:0;translate:var(--slide,0px) 55px;scale:.93;rotate:var(--twist,0deg)}to{opacity:1;translate:0;scale:1;rotate:0deg}}
+ @keyframes openTitle{from{clip-path:inset(0 0 95%);translate:0 21px}to{clip-path:inset(-12%);translate:0}}
+ @keyframes drift{from{translate:0 0;opacity:1}to{translate:0 45px;opacity:.18}}
+ @keyframes spinIn{from{rotate:-40deg;scale:.45}to{rotate:0deg;scale:1}}
+ @keyframes tail{from{opacity:.25;translate:0 30px}to{opacity:1;translate:0}}
+ main>section:not(:first-child){animation:none!important}
+ main>section:not(:first-child) .grid>.rounded-2xl,main>section:not(:first-child) article{transition:box-shadow .35s,transform .35s,border-color .35s}
+ main>section:not(:first-child) .grid>.rounded-2xl:hover{box-shadow:0 18px 37px -16px #0a476d66;border-color:#3ab7df;transform:translateY(-5px)}
+ .kinetic:nth-child(odd){--slide:-13px;--twist:-1.4deg}
+ .kinetic:nth-child(even){--slide:13px;--twist:1.4deg}
+ main,footer{overflow-x:clip}
+ @supports(animation-timeline:view()){
+ .kinetic{animation:openCard linear both;animation-timeline:view();animation-range:entry 0% entry 42%}
+ .kinetic:nth-child(even){animation-range:entry 3% entry 51%}
+ main h2{animation:openTitle linear both;animation-timeline:view();animation-range:entry 0% entry 100%}
+ main .kinetic .rounded-xl:has(>svg){animation:spinIn linear both;animation-timeline:view();animation-range:entry 0% entry 100%}
+ main>section:first-child>.relative:not(:has(#lab)){animation:drift linear both;animation-timeline:view();animation-range:exit 0% exit 90%}
+ footer>div{animation:tail linear both;animation-timeline:view();animation-range:entry 0% entry 45%}
+ }
+ @supports not (animation-timeline:view()){.kinetic.arrived{animation:openCard .65s ease-out}}
+}
+@media(prefers-reduced-motion:no-preference){
+ @supports(animation-timeline:view()){
+ main[data-scene=team] .kinetic{animation-name:portrait}
+ main[data-scene=tracks] .kinetic{animation-name:fold}
+ main[data-scene=events] .kinetic{animation-name:fly}
+ main[data-scene=join] .kinetic{animation-name:stepIn}
+ @keyframes portrait{from{opacity:0;scale:.86;translate:0 36px;filter:saturate(.1)}to{opacity:1;scale:1;translate:0;filter:saturate(1)}}
+ @keyframes fold{from{opacity:0;transform:perspective(850px) rotateX(19deg) translateY(42px)}to{opacity:1;transform:perspective(850px) rotateX(0deg)}}
+ @keyframes fly{from{opacity:0;translate:calc(var(--slide,10px)*3) 26px;clip-path:inset(0 0 30% round 24px)}to{opacity:1;translate:0;clip-path:inset(-30px round 16px)}}
+ @keyframes stepIn{from{opacity:0;translate:0 52px;rotate:var(--twist,1deg)}to{opacity:1;translate:0;rotate:0deg}}
+ }
+}

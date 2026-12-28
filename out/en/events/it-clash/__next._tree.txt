@@ -1,0 +1,8 @@
+:HL["/_next/static/chunks/3qpx8oz6a7zn_.css","style"]
+:HC["/",""]
+:HL["/brand/ieee-cs-iu-logo-navy.png","image"]
+4:[["children",{"s":"__PAGE__","h":160}]]
+3:[["children",{"s":{"n":"slug","t":"d","k":"it-clash","s":[]},"h":131168,"c":"$Q4"}]]
+2:[["children",{"s":"events","h":262208,"c":"$Q3"}]]
+1:[["children",{"s":{"n":"locale","t":"d","k":"en","s":[]},"h":393264,"c":"$Q2"}]]
+0:{"b":"YG3jaj98qp41FMupoS6B5","t":{"t":{"s":"","h":262224,"c":"$Q1"}}}
