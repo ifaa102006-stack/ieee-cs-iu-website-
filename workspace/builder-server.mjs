@@ -1,7 +1,7 @@
 const designPages=()=>Object.keys(assets).filter(p=>/^\/(ar|en)\/(?:[a-z0-9-]+\/)*index\.html$/.test(p)).map(p=>p.slice(0,-10)).sort()
 const customDesignPath=p=>typeof p==='string'&&/^\/(ar|en)\/p\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(p)&&p.length<=100
-const designPath=p=>p==='global'||designPages().includes(p)||customDesignPath(p)
-const protectedDesignPath=p=>p==='global'||p==='/ar/'||p==='/en/'
+const designPath=p=>p==='workspace'||p==='global'||designPages().includes(p)||customDesignPath(p)
+const protectedDesignPath=p=>p==='workspace'||p==='global'||p==='/ar/'||p==='/en/'
 async function designRegistry(sql){
  const rows=(await sql("SELECT name,json_extract(data,'$.live.rev') AS live,json_extract(data,'$.draft.rev') AS draft,json_extract(data,'$.live.config.archived') AS archived,json_extract(data,'$.draft.config.archived') AS draftArchived,json_extract(data,'$.live.config.meta.title') AS title,json_extract(data,'$.draft.config.meta.title') AS draftTitle FROM flags WHERE name LIKE 'builder:/%'").all()).results
  const registry=Object.fromEntries(designPages().map(p=>[p,{path:p,custom:false,live:true,archived:false}]))
@@ -66,7 +66,7 @@ function normalizeDesign(raw,path){
 }
 async function designPublic(sql,req){
  const p=new URL(req.url).searchParams.get('path')||'/ar/'
- if(req.method!=='GET'||p==='global'||!designPath(p))return json({error:'Invalid page'},400)
+ if(req.method!=='GET'||['global','workspace'].includes(p)||!designPath(p))return json({error:'Invalid page'},400)
  const state=await designState(sql,p),global=(await designState(sql,'global')).live?.config||{}
  const registry=await designRegistry(sql)
  const customPages=Object.values(registry).filter(x=>x.custom&&x.live&&!x.archived).map(({path,title})=>({path,title}))
@@ -79,11 +79,12 @@ async function designAdmin(sql,db,req,input,me,audit){
  if(!volunteer(me)||!edit&&!publish)return json({error:'forbidden'},403)
  const p=new URL(req.url).searchParams.get('path')||input.path||'/ar/'
  if(!designPath(p))return json({error:'Invalid page'},400)
+ if(p==='workspace'&&me.id!=='owner')return json({error:'forbidden'},403)
  const key='builder:'+p
  const row=await sql('SELECT data FROM flags WHERE name=?',key).first()
  const state=JSON.parse(row?.data||'{}')
  const registry=await designRegistry(sql)
- const resultState=async st=>{const pages=await designRegistry(sql);return json({pages:Object.keys(pages).sort(),pageInfo:pages,path:p,edit,publish,...st})}
+ const resultState=async st=>{const pages=await designRegistry(sql);return json({pages:Object.keys(pages).sort(),pageInfo:pages,path:p,edit,publish,workspaceEditor:me.id==='owner',...st})}
  if(req.method==='GET'){if(customDesignPath(p)&&!registry[p])return json({error:'Page not found'},404);return resultState(state)}
  if(req.method!=='POST')return json({error:'method'},405)
  const conflict=()=>json({error:'Another editor changed this page. Reload before continuing.'},409)
@@ -100,7 +101,7 @@ async function designAdmin(sql,db,req,input,me,audit){
  next.draft={config,rev:crypto.randomUUID(),at:Date.now()}
  }else if(input.action==='save'&&edit&&(!customDesignPath(p)||registry[p])){
  let config
- try{config=normalizeDesign(input.config,p)}catch(e){return json({error:e.message},400)}
+ try{config=p==='workspace'?normalizeWorkspace(input.config):normalizeDesign(input.config,p)}catch(e){return json({error:e.message},400)}
  next.draft={config,rev:crypto.randomUUID(),at:Date.now()}
  }else if(input.action==='publish'&&publish&&state.draft){
  next.prior=state.live||null;next.live=state.draft;delete next.draft

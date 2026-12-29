@@ -79,6 +79,7 @@ async function api(req,env,path){
  if(locked&&!admin)return json({locked:true})
  const audit=(a,id)=>sql('INSERT INTO audit(actor,action,subject,at) VALUES(?,?,?,?)',me.id,a,id,now)
  if(path==='/api/builder')return designAdmin(sql,db,req,input,me,audit)
+ if(path==='/api/hq'&&req.method==='POST'&&input.action==='workspaceCheck')return changeWorkspaceCheck(sql,me,input)
  const notificationDefaults={tasks:true,messages:true,announcements:true}
  const notificationPrefs=async person=>({...notificationDefaults,...JSON.parse((await sql('SELECT data FROM flags WHERE name=?','notify:'+person).first())?.data||'{}')})
  const notify=async(person,category)=>{
@@ -219,7 +220,8 @@ async function api(req,env,path){
  const siteCopy=permit(me,'post')||permit(me,'publish')?Object.fromEntries((await all("SELECT name,data FROM flags WHERE name LIKE 'live:%' OR name LIKE 'draft:%' OR name LIKE 'prior:%'")).map(x=>[x.name,JSON.parse(x.data)])):{}
  const weights=JSON.parse((await sql("SELECT data FROM flags WHERE name='weights'").first())?.data||'[30,25,15,10,10,10]')
  const integrations=admin||permit(me,'copilot')?{freeAI:!!env.AI,ai:admin&&!!(env.OPENAI_API_KEY&&env.OPENAI_MODEL),mail:admin&&!!(env.RESEND_API_KEY&&env.MAIL_FROM)}:{}
- return json({me,notificationPrefs:await notificationPrefs(me.id),pushKey:env.pushKey||null,portfolios,requirements:admin?requirements:[],arena,flows:admin?flows:null,automationStatus:admin?await pref('automation:last',null):null,users,weights,siteCopy,integrations,attachments,progress,sessions,mfa,local,records:view,locked,roles,exam:!!exam,policy:{end:policy.end,team:policy.team,limit:policy.value,bonus:policy.amount},community:me.member?(env.CS_COMMUNITY_URL||null):null,pulse:core(me)&&pulse.length>=5?{count:pulse.length,avg:(pulse.reduce((a,r)=>a+Number(r.value),0)/pulse.length).toFixed(1)}:null,audit:admin?await all('SELECT * FROM audit ORDER BY id DESC LIMIT 100'):[]})
+ const workspaceDesign=await workspaceLive(sql,me),workspaceChecklist=await workspaceChecks(sql,me,workspaceDesign)
+ return json({me,workspaceDesign,workspaceChecklist,notificationPrefs:await notificationPrefs(me.id),pushKey:env.pushKey||null,portfolios,requirements:admin?requirements:[],arena,flows:admin?flows:null,automationStatus:admin?await pref('automation:last',null):null,users,weights,siteCopy,integrations,attachments,progress,sessions,mfa,local,records:view,locked,roles,exam:!!exam,policy:{end:policy.end,team:policy.team,limit:policy.value,bonus:policy.amount},community:me.member?(env.CS_COMMUNITY_URL||null):null,pulse:core(me)&&pulse.length>=5?{count:pulse.length,avg:(pulse.reduce((a,r)=>a+Number(r.value),0)/pulse.length).toFixed(1)}:null,audit:admin?await all('SELECT * FROM audit ORDER BY id DESC LIMIT 100'):[]})
  }
  if(req.method!=='POST')return bad()
  const id=plain(input.id),action=input.action
@@ -462,8 +464,8 @@ async function dailyReminders(env,now=Date.now(),manual=false){
 export default {async scheduled(controller,env){const result=await dailyReminders(env,controller.scheduledTime);await env.DB.prepare('INSERT OR REPLACE INTO flags VALUES(?,?)').bind('automation:last',JSON.stringify({at:controller.scheduledTime,created:result.created})).run()},async fetch(req,env){
  try{
  let path=decodeURIComponent(new URL(req.url).pathname)
- if(path==='/builder.html'){
- const access=await api(new Request(new URL('/api/builder',req.url),{headers:req.headers}),env,'/api/builder')
+ if(path==='/builder.html'||path==='/workspace-studio.html'){
+ const access=await api(new Request(new URL('/api/builder'+(path==='/workspace-studio.html'?'?path=workspace':''),req.url),{headers:req.headers}),env,'/api/builder')
  const check=await access.json();if(!access.ok||!check.edit&&!check.publish)return new Response('Sign in to the workspace first',{status:403})
  }
  if(path==='/lab.html'){
@@ -480,6 +482,6 @@ export default {async scheduled(controller,env){const result=await dailyReminder
  const type=({html:'text/html;charset=utf-8',css:'text/css',js:'text/javascript',png:'image/png',woff2:'font/woff2',svg:'image/svg+xml',webmanifest:'application/manifest+json',jpeg:'image/jpeg',jpg:'image/jpeg',webp:'image/webp',json:'application/json'})[path.split('.').pop()]||'text/plain;charset=utf-8'
  const bytes=Uint8Array.from(atob(assets[path]),c=>c.charCodeAt(0))
  const body=new Response(bytes).body.pipeThrough(new DecompressionStream('gzip'))
- return new Response(body,{headers:{'Content-Type':type,'X-Content-Type-Options':'nosniff','Cache-Control':path.includes('/_next/')?'public,max-age=86400':'no-cache','Referrer-Policy':'no-referrer',...(path==='/lab.html'?{'Content-Security-Policy':"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; frame-ancestors 'none'",'Cache-Control':'private, no-store'}:{}),...((path==='/hq.html'||path==='/builder.html')?{'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'; frame-src 'self'; img-src 'self' data:"}:{})}})
+ return new Response(body,{headers:{'Content-Type':type,'X-Content-Type-Options':'nosniff','Cache-Control':path.includes('/_next/')?'public,max-age=86400':'no-cache','Referrer-Policy':'no-referrer',...(path==='/lab.html'?{'Content-Security-Policy':"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; frame-ancestors 'none'",'Cache-Control':'private, no-store'}:{}),...((path==='/hq.html'||path==='/builder.html'||path==='/workspace-studio.html')?{'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'; frame-src 'self'; img-src 'self' data:"}:{})}})
  }catch(e){return json({error:'تعذّر إتمام العملية. أعد المحاولة.'},500)}
 }}

@@ -25,6 +25,7 @@ function can(k){
  if(k==='arena'&&D.exam)return false
  if(portal==='member')return ['passport','course','event','announcement','settings','profile'].includes(k)
  if(!vol)return ['partner','settings'].includes(k)
+ if(typeof k==='string'&&k.startsWith('mod-'))return !!workspaceModule(k)
  if(k==='connectHQ')return admin||access('copilot')
  if(['people','security','audit'].includes(k))return admin
  if(['money','sim'].includes(k)&&access('moneyRead'))return true
@@ -35,7 +36,7 @@ function can(k){
 }
 const rows=k=>R.filter(r=>r.kind===k),kids=(r,k)=>rows(k).filter(x=>x.parent===r.id),name=id=>D.users.find(x=>x.id===id)?.name||'—',today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Amman'})
 const btn=(act,txt,id='',cls='')=>'<button type="button" data-act="'+h(act)+'" data-id="'+h(id)+'" class="'+cls+'">'+txt+'</button>'
-const go=(k,cls='')=>btn('go',icon(family[k])+h(L(k)),k,cls)
+const go=(k,cls='')=>btn('go',icon(family[k])+h(workspaceLabel(k,L(k))),k,cls)
 const empty=(msg=T('ما في سجلات حالياً','No records yet'))=>'<div class="empty">'+h(msg)+'</div>'
 const card=(txt,cls='')=>'<div class="card '+cls+'">'+txt+'</div>'
 const head=(title,tools='')=>'<div class="head"><h2>'+h(title)+'</h2><div class="tools">'+tools+'</div></div>'
@@ -52,6 +53,7 @@ function dialog(title,html,submit){
  if(!modal.open)modal.showModal()
 }
 async function api(data){
+ if(data&&workspacePreview)throw Error('Read-only preview')
  const res=await fetch('/api/hq',data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{cache:'no-store'})
  const d=await res.json()
  if((res.status===401||!data&&res.status===403)&&M){loginScreen()}
@@ -67,6 +69,7 @@ async function load(){
  return
  }
  M=D.me;admin=M.id==='owner';core=admin||['Chair','Vice Chair','Treasurer','Secretary'].includes(M.role);vol=!['Member','Partner'].includes(M.role)
+ workspacePreview=admin&&parent!==window&&new URLSearchParams(location.search).get('studio-preview')==='1';workspaceConfig=workspacePreviewOverride||D.workspaceDesign||{}
  if(!portal)portal=M.role==='Member'?'member':'team'
  if(!M.member&&portal==='member')portal='team';if(M.role==='Member'&&!M.member){root.innerHTML='<div class="wait">'+T('العضوية غير فعالة، راجع الإدارة','Membership inactive')+btn('logout',T('خروج','Logout'))+'</div>';return}
  R=portal==='member'?D.records.filter(r=>r.kind==='badge'&&r.to===M.id||r.kind==='rsvp'&&D.records.some(p=>p.id===r.parent&&p.audience==='members')||r.audience==='members'&&['published','live'].includes(r.status)||r.owner===M.id&&['rsvp','enroll'].includes(r.kind)):D.records
@@ -74,12 +77,14 @@ async function load(){
  render()
 }
 function render(){
- document.body.className=localStorage.styleHQ||''
+ document.body.className=localStorage.styleHQ||'';workspaceTheme()
  const options=portal==='member'?[['CS |CS','passport announcement course event profile settings']]:groups
- root.innerHTML='<aside><a class="logo" href="/'+lang+'/"><img src="/brand/cs-iu-icon-512.png"><div><strong>IEEE CS IU</strong><div class="eyebrow">'+(portal==='member'?'Member portal':'Workspace')+'</div></div></a>'+options.map(([t,keys])=>{let ks=keys.split(' ').filter(can);return ks.length?'<small>'+t.split('|')[ar?0:1]+'</small>'+ks.map(k=>go(k,k===page?'selected':'')).join(''):''}).join('')+'<br><a class="button" href="/'+lang+'/">'+T('الموقع الرسمي','Website')+' ↗</a></aside><main><header><div class="row"><div id="menu">'+btn('menu',icon('menu'))+'</div><div class="avatar">'+h(M.name[0])+'</div><div class="hideSmall"><b>'+h(M.name)+'</b><br><small>'+h(M.role)+' · '+h(M.team)+'</small></div></div><div class="tools">'+(M.member&&vol?btn('switch',portal==='member'?T('التطوع','Volunteer'):L('members')):'')+(D.local?btn('logout',T('خروج','Sign out')):'')+btn('lang',ar?'EN':'عربي')+btn('search',icon('search')+'<span class="hideSmall">Ctrl K</span>')+btn('go',icon('home'),portal==='member'?'passport':vol?'home':'partner')+'</div></header><div id="screen">'+(D.locked?'<p class="gold">Emergency Lockdown</p>':'')+screenHTML()+'</div></main>'+(vol&&portal==='team'?btn('quick',icon('plus'),'','primary quick'):'')
+ root.innerHTML='<aside><a class="logo" href="/'+lang+'/"><img src="/brand/cs-iu-icon-512.png"><div><strong>IEEE CS IU</strong><div class="eyebrow">'+(portal==='member'?'Member portal':'Workspace')+'</div></div></a>'+options.map(([t,keys])=>{let ks=workspaceNavKeys(keys.split(' ').filter(can));return ks.length?'<small>'+t.split('|')[ar?0:1]+'</small>'+ks.map(k=>go(k,k===page?'selected':'')).join(''):''}).join('')+workspaceCustomMenu()+(admin&&portal==='team'?'<a class="button" href="/workspace-studio.html?lang='+lang+'">Workspace Studio</a>':'')+'<br><a class="button" href="/'+lang+'/">'+T('الموقع الرسمي','Website')+' ↗</a></aside><main><header><div class="row"><div id="menu">'+btn('menu',icon('menu'))+'</div><div class="avatar">'+h(M.name[0])+'</div><div class="hideSmall"><b>'+h(M.name)+'</b><br><small>'+h(M.role)+' · '+h(M.team)+'</small></div></div><div class="tools">'+(M.member&&vol?btn('switch',portal==='member'?T('التطوع','Volunteer'):L('members')):'')+(D.local?btn('logout',T('خروج','Sign out')):'')+btn('lang',ar?'EN':'عربي')+btn('search',icon('search')+'<span class="hideSmall">Ctrl K</span>')+btn('go',icon('home'),portal==='member'?'passport':vol?'home':'partner')+'</div></header><div id="screen">'+(D.locked?'<p class="gold">Emergency Lockdown</p>':'')+screenHTML()+'</div></main>'+(vol&&portal==='team'?btn('quick',icon('plus'),'','primary quick'):'')
+ if(page==='home'&&portal==='team'){const title=$('.hero h1'),intro=$('.hero p');if(title)title.textContent=workspaceHeading(ar?'ar':'en',title.textContent);if(intro)intro.textContent=workspaceHeading(ar?'introAr':'introEn',intro.textContent)}
  if($('.quick'))$('.quick').id='fab'
  if($('.selected'))$('.selected').parentNode.scrollTop=Math.max(0,$('.selected').offsetTop-310)
- if($('canvas'))orbit($('canvas'))
+ if($('canvas')&&workspaceConfig.theme?.motion!=='off')orbit($('canvas'))
+ if(workspacePreview){root.querySelector('main header')?.insertAdjacentHTML('afterend','<div style="background:#ffc45a;color:#10202f;padding:8px;text-align:center;font-weight:700">READ-ONLY STUDIO PREVIEW</div>');workspaceReady()}
 }
 function orbit(c){
  const g=c.getContext('2d'),reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -145,11 +150,12 @@ function collection(k){
  return html+'<div class="grid">'+(a.map(gridCard).join('')||card(empty()))+'</div>'
 }
 function screenHTML(){
- const title='<h1>'+h(L(page))+'</h1>'
+ const custom=workspaceModule(page);if(custom&&portal==='team'&&vol)return workspaceWidget(custom)
+ const title='<h1>'+h(workspaceLabel(page,L(page)))+'</h1>'
  switch(page){
  case 'calendarHQ':return calendarHQ()
  case 'connectHQ':return connections()+(admin?flowStudio():'')
- case 'home':return dashboard()
+ case 'home':return dashboard()+workspaceHome()
  case 'people':return head(L(page),btn('requirements',T('شروط العضوية','Membership rules'))+btn('import','Excel')+btn('user',icon('plus')+T('إضافة حساب','Add account'),'','primary'))+'<div class="grid">'+D.users.map(u=>card(head(u.name,tag(u.pending?T('طلب جديد','Pending'):u.active?u.role:T('مجمّد','Frozen')))+'<p>'+h(u.team)+'</p><small>'+h(u.email)+'</small><div class="tools">'+btn('user',L('people'),u.id)+btn('preview','Access Preview',u.id)+(u.id!=='owner'&&u.active?btn('invite',T('رابط التفعيل','Activation link'),u.id,'primary')+btn('revoke',T('إلغاء الجلسات','Revoke sessions'),u.id):'')+'</div>')).join('')+'</div>'
  case 'org':return title+(admin?btn('sandbox','Sandbox Mode'):'')+'<div class="grid">'+teams().map(t=>card(head(t)+D.users.filter(u=>u.team===t&&u.active!==false).map(u=>'<div class="line"><div class="grow">'+h(u.name)+'</div>'+tag(u.role)+(admin?btn('user','↗',u.id):'')+'</div>').join(''))).join('')+'</div>'
  case 'galaxy':return title+'<div class="space" dir="ltr"><canvas></canvas>'+teams().map((t,i,a)=>'<button class="planet" data-act="team" data-id="'+h(t)+'" style="left:'+(50+34*Math.cos(i*6.28/a.length))+'%;top:'+(50+34*Math.sin(i*6.28/a.length))+'%">'+h(t)+'</button>').join('')+'</div>'+head(filter||L('plan'),btn('team',T('الكل','All')))+card(list(R.filter(r=>['goal','plan','project'].includes(r.kind)&&(!filter||r.team===filter))))
@@ -340,7 +346,7 @@ document.addEventListener('click',async e=>{
  case 'theme':localStorage.styleHQ=id;render();break
  case 'team':filter=id;render();break
  case 'view':view=view===id?'list':id;render();break
- case 'add':add(id);break
+ case 'add':if(create(id))add(id);break
  case 'edit':edit(id);break
  case 'policy':policyForm();break
  case 'forecast':forecast();break
@@ -373,9 +379,9 @@ document.addEventListener('click',async e=>{
 })
 document.addEventListener('input',e=>{if(e.target.name==='query')search(e.target.value);if(e.target.closest('#sim'))simulate();if(e.target.name==='intro')localStorage.skipHQ=e.target.checked?'yes':''})
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&M&&!modal.open){e.preventDefault();$('[data-act=search]').click()}})
-if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js',{scope:'/hq/'}).catch(()=>{})
+if(!new URLSearchParams(location.search).has('studio-preview')&&'serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js',{scope:'/hq/'}).catch(()=>{})
 ;(location.hash.startsWith('#activate=')?Promise.reject(Error('signin')):load()).then(()=>{
- if(M&&qrAction())return; if(!M||localStorage.skipHQ||localStorage.welcome===today()||matchMedia('(prefers-reduced-motion: reduce)').matches)return
+ if(workspacePreview)return; if(M&&qrAction())return; if(!M||localStorage.skipHQ||localStorage.welcome===today()||matchMedia('(prefers-reduced-motion: reduce)').matches)return
  localStorage.welcome=today()
  const welcome=document.createElement('div')
  welcome.style.cssText='position:fixed;inset:0;background:radial-gradient(circle,#123b52,#071426);color:white;z-index:12;display:grid;place-content:center;text-align:center;gap:18px;animation:enter .45s'
