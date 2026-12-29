@@ -9,7 +9,7 @@ for(const f of fs.readdirSync('out',{recursive:true})){
  if(f==='motion.js'||f==='entry.js')b=Buffer.from(b.toString().replaceAll("addEventListener('load',","addEventListener('iu-ready',"))
  files['/'+f.replaceAll('\\','/')]=gzipSync(b).toString('base64')
 }
-for(const f of ['builder.html','builder-ui.js','builder-ui.css','builder-public.js','lab.html','iu-scenes.js','hq.html','hq.js','hq.css','entry.js','hq.webmanifest','sw.js']) files['/'+f]=gzipSync(f==='entry.js'?fs.readFileSync('workspace/entry.js','utf8').replaceAll("addEventListener('load',","addEventListener('iu-ready',").replaceAll("document.readyState==='complete'","window.iuReady"):fs.readFileSync('workspace/'+f)).toString('base64')
+for(const f of ['builder-page.css','builder.html','builder-ui.js','builder-ui.css','builder-public.js','lab.html','iu-scenes.js','hq.html','hq.js','hq.css','entry.js','hq.webmanifest','sw.js']) files['/'+f]=gzipSync(f==='entry.js'?fs.readFileSync('workspace/entry.js','utf8').replaceAll("addEventListener('load',","addEventListener('iu-ready',").replaceAll("document.readyState==='complete'","window.iuReady"):fs.readFileSync('workspace/'+f)).toString('base64')
 const qr=fs.readdirSync('vendor/qr').filter(f=>f.endsWith('.js')).map(f=>JSON.stringify('./'+f.slice(0,-3))+':function(module,require){\n'+fs.readFileSync('vendor/qr/'+f,'utf8')+'\n}').join(',\n')
 files['/qr.js']=gzipSync('/*! '+fs.readFileSync('vendor/qr/LICENSE','utf8')+' */\n(()=>{const modules={'+qr+'},cache={};function req(k){if(!cache[k]){cache[k]={exports:{}};modules[k](cache[k],req)}return cache[k].exports}window.QRCode=req("./index")})()').toString('base64')
 fs.mkdirSync('dist/server',{recursive:true})

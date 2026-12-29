@@ -472,6 +472,7 @@ export default {async scheduled(controller,env){const result=await dailyReminder
  if(!data.me||!volunteer(data.me)||data.exam||data.me.noAcademy)return json({},403)
  }
  if(path.startsWith('/api/'))return ['/api/hq','/api/public','/api/attachment','/api/site-copy','/api/site-design','/api/builder'].includes(path)?await api(req,env,path):json({},404)
+ if(/^\/(ar|en)\//.test(path)){const designed=await serveDesignPage(req,env,path);if(designed)return designed}
  if(path==='/hq'||path==='/hq/')path='/hq.html'
  if(path.endsWith('/'))path+='index.html'
  if(!assets[path]&&assets[path+'/index.html'])return Response.redirect(new URL(path+'/',req.url),302)

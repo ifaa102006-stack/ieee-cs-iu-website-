@@ -23,7 +23,7 @@ fetch('/api/public').then(x=>x.json()).then(list=>{
  }
  const event=list.find(p=>p.tag==='takeover'&&p.end&&p.date)
  if(event){
- const timer=document.createElement('div')
+ const timer=document.createElement('div');timer.id='event-takeover'
  timer.style.cssText='padding:25px;text-align:center;font-size:clamp(18px,3vw,42px);font-weight:bold;color:#fff;background:radial-gradient(circle at 70% 50%,#873c1c,#101535 70%)'
  wrap.prepend(timer)
  const tick=()=>{const diff=Date.parse((event.date.length===10?event.date+'T09:00':event.date)+'+03:00')-Date.now();timer.textContent=event.title+'  ·  '+(diff>0?Math.floor(diff/86400000)+'d '+new Date(diff).toISOString().slice(11,19):event.place)}
