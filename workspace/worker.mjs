@@ -76,6 +76,19 @@ async function api(req,env,path){
  const locked=map.has('lock')
  if(locked&&!admin)return json({locked:true})
  const audit=(a,id)=>sql('INSERT INTO audit(actor,action,subject,at) VALUES(?,?,?,?)',me.id,a,id,now)
+ const notificationDefaults={tasks:true,messages:true,announcements:true}
+ const notificationPrefs=async person=>({...notificationDefaults,...JSON.parse((await sql('SELECT data FROM flags WHERE name=?','notify:'+person).first())?.data||'{}')})
+ const notify=async(person,category)=>{
+ if(!env.notify||!crew.some(u=>u.id===person&&u.active&&eligible(u))||!(await notificationPrefs(person))[category])return
+ try{await env.notify(person)}catch{/* A push delivery failure must not undo a saved action. */}
+ }
+ if(input.action==='notificationPrefs'){
+ const values=input.values
+ if(!values||Object.keys(values).length!==3||Object.keys(notificationDefaults).some(k=>typeof values[k]!=='boolean'))return bad('Invalid notification preferences')
+ await sql('INSERT OR REPLACE INTO flags VALUES(?,?)','notify:'+me.id,JSON.stringify(Object.fromEntries(Object.keys(notificationDefaults).map(k=>[k,values[k]])))).run()
+ return json({ok:true})
+ }
+
  if(path==='/api/attachment'){
  const params=new URL(req.url).searchParams
  const parent=map.get(params.get('parent'))
@@ -193,7 +206,7 @@ async function api(req,env,path){
  const siteCopy=permit(me,'post')||permit(me,'publish')?Object.fromEntries((await all("SELECT name,data FROM flags WHERE name LIKE 'live:%' OR name LIKE 'draft:%' OR name LIKE 'prior:%'")).map(x=>[x.name,JSON.parse(x.data)])):{}
  const weights=JSON.parse((await sql("SELECT data FROM flags WHERE name='weights'").first())?.data||'[30,25,15,10,10,10]')
  const integrations=admin?{ai:!!(env.OPENAI_API_KEY&&env.OPENAI_MODEL),mail:!!(env.RESEND_API_KEY&&env.MAIL_FROM)}:{}
- return json({me,pushKey:env.pushKey||null,portfolios,requirements:admin?requirements:[],arena,flows:admin?flows:null,users,weights,siteCopy,integrations,attachments,progress,sessions,mfa,local,records:view,locked,roles,exam:!!exam,policy:{end:policy.end,team:policy.team,limit:policy.value,bonus:policy.amount},community:me.member?(env.CS_COMMUNITY_URL||null):null,pulse:core(me)&&pulse.length>=5?{count:pulse.length,avg:(pulse.reduce((a,r)=>a+Number(r.value),0)/pulse.length).toFixed(1)}:null,audit:admin?await all('SELECT * FROM audit ORDER BY id DESC LIMIT 100'):[]})
+ return json({me,notificationPrefs:await notificationPrefs(me.id),pushKey:env.pushKey||null,portfolios,requirements:admin?requirements:[],arena,flows:admin?flows:null,users,weights,siteCopy,integrations,attachments,progress,sessions,mfa,local,records:view,locked,roles,exam:!!exam,policy:{end:policy.end,team:policy.team,limit:policy.value,bonus:policy.amount},community:me.member?(env.CS_COMMUNITY_URL||null):null,pulse:core(me)&&pulse.length>=5?{count:pulse.length,avg:(pulse.reduce((a,r)=>a+Number(r.value),0)/pulse.length).toFixed(1)}:null,audit:admin?await all('SELECT * FROM audit ORDER BY id DESC LIMIT 100'):[]})
  }
  if(req.method!=='POST')return bad()
  const id=plain(input.id),action=input.action
@@ -330,7 +343,7 @@ async function api(req,env,path){
  const silent=['complaint','pulse'].includes(k)
  const insert=sql('INSERT OR IGNORE INTO entries VALUES(?,?,?,?,?,?,?)',key,k,silent?'':me.id,k==='complaint'?'core':t,JSON.stringify(d),now,now)
  const res=await db.batch(silent||k==='vote'?[insert]:[insert,audit(k,key)])
- if(res[0].meta.changes&&['task','chat'].includes(k)&&d.to&&d.to!==me.id)await env.notify?.(d.to)
+ if(res[0].meta.changes&&['task','chat'].includes(k)&&d.to&&d.to!==me.id)await notify(d.to,k==='task'?'tasks':'messages')
  return res[0].meta.changes?json({ok:true}):bad('سبق تسجيل مشاركتك')
  }
  const r=map.get(id)
@@ -413,7 +426,7 @@ async function api(req,env,path){
  }else if(state!=='done')ops.push(sql('DELETE FROM entries WHERE id=?','reward-'+id))
  }
  await db.batch(ops)
- if(r.kind==="task"&&r.to&&r.to!==me.id)await env.notify?.(r.to)
+ if(r.kind==="task"&&r.to&&r.to!==me.id)await notify(r.to,'tasks')
  return json({ok:true})
 }
 export default {async fetch(req,env){

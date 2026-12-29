@@ -194,3 +194,20 @@ const posted=(await call('owner')).records.find(x=>x.id===campaign.id)
 assert.equal(posted.receipt,link)
 assert.equal(posted.status,'closed')
 console.log('PASS: access preview scope, campaign approval and publication receipts')
+
+// Notification preferences are private, durable and enforced before sending.
+const notified=[]
+env.notify=async person=>{notified.push(person)}
+assert.deepEqual((await call('a')).notificationPrefs,{tasks:true,messages:true,announcements:true})
+await call('a',{action:'notificationPrefs',values:{tasks:false,messages:true,announcements:false}})
+await call('a',{action:'notificationPrefs',values:{tasks:'false',messages:true,announcements:false}},403)
+await call('d',{action:'create',kind:'task',title:'Muted task',team:'A',to:'a'})
+assert.deepEqual(notified,[])
+await call('d',{action:'create',kind:'chat',title:'Direct update',team:'A',to:'a'})
+assert.deepEqual(notified,['a'])
+assert.deepEqual((await call('d')).notificationPrefs,{tasks:true,messages:true,announcements:true})
+assert.deepEqual((await call('a')).notificationPrefs,{tasks:false,messages:true,announcements:false})
+await call('a',{action:'notificationPrefs',values:{tasks:true,messages:false,announcements:true}})
+await call('d',{action:'create',kind:'task',title:'Enabled task',team:'A',to:'a'})
+assert.deepEqual(notified,['a','a'])
+console.log('PASS: private notification preferences, validation and server delivery filters')

@@ -40,3 +40,8 @@ next-env.d.ts
 /standalone/private/
 *.sqlite-*
 node_modules/
+
+# Private deployment credentials and owner activation
+owner-activation.txt
+owner-link.txt
+cf-local/

@@ -158,7 +158,7 @@ function screenHTML(){
  case 'passport':return title+qrLink({person:M.id})+'<div class="pass"><div class="eyebrow">IEEE CS IU · MEMBER</div><h1>'+h(M.name)+'</h1><b>'+h(M.id.slice(0,8).toUpperCase())+' · '+T('عضوية معتمدة محلياً','Chapter approved')+'</b></div><div class="tools"><a class="button primary" href="'+h(D.community)+'" rel="noreferrer" target="_blank">WhatsApp ↗</a>'+go('course')+go('event')+'</div>'
  case 'audit':return title+card(D.audit.map(x=>'<div class="line">'+h(name(x.actor))+' · '+h(L(x.action))+'<small>'+h(new Date(x.at).toLocaleString())+'</small></div>').join('')||empty())
  case 'security':return title+btn('mfa',T('التحقق بخطوتين','Two-step verification'))+card(head('Emergency Lockdown',btn('lock',D.locked?T('إلغاء القفل','Unlock'):T('تجميد الوصول','Lock'),'','danger'))+'<p>'+T('يمنع وصول باقي الحسابات لبيانات المنصة لحين رفع القفل.','Blocks workspace access for all other accounts until unlocked.')+'</p>'+go('audit'))
- case 'settings':return title+(D.pushKey&&D.local?card(head('Web Push',btn('testPush',T('اختبار','Test'))+btn('pushOn',T('تفعيل على الجهاز','Enable'))+btn('pushOff',T('إلغاء','Disable')))):'')+card(head(T('تنبيهات الجهاز أثناء فتح المنصة','Device alerts while workspace is open'),btn('alerts',localStorage.getItem(alertsKey())?'ON':'OFF')))+(admin?btn('policy',T('الغياب والامتحانات والنقاط','Attendance, exams & XP'),'','primary'):'')+card('<div class="tools">'+[['','Futuristic'],['light','Light'],['game','Gamified'],['pro','Professional']].map(([v,t])=>btn('theme',t,v)).join('')+'</div>'+input('intro','checkbox','yes',T('إيقاف الترحيب','Disable welcome')).replace('<input','<input '+(localStorage.skipHQ?'checked':''))+(D.local?btn('logout',T('خروج','Sign out'))+btn('revoke',T('تسجيل الخروج من جميع الأجهزة','Revoke all sessions'),M.id)+D.sessions.map(s=>'<p>'+h(s.agent)+' · '+h(new Date(s.created).toLocaleString())+'</p>').join(''):'<a class="button" href="/signout-with-chatgpt?return_to=/">Sign out</a>'))
+ case 'settings':return title+card(head(T('تفضيلات الإشعارات','Notification preferences'),btn('notificationPrefs',T('تخصيص','Customize')))+['tasks','messages','announcements'].map(k=>'<div class="line"><b class="grow">'+h(notificationLabel(k))+'</b>'+tag(D.notificationPrefs?.[k]===false?'OFF':'ON')+'</div>').join(''))+(D.pushKey&&D.local?card(head('Web Push',btn('testPush',T('اختبار','Test'))+btn('pushOn',T('تفعيل على الجهاز','Enable'))+btn('pushOff',T('إلغاء','Disable')))):'')+card(head(T('تنبيهات الجهاز أثناء فتح المنصة','Device alerts while workspace is open'),btn('alerts',localStorage.getItem(alertsKey())?'ON':'OFF')))+(admin?btn('policy',T('الغياب والامتحانات والنقاط','Attendance, exams & XP'),'','primary'):'')+card('<div class="tools">'+[['','Futuristic'],['light','Light'],['game','Gamified'],['pro','Professional']].map(([v,t])=>btn('theme',t,v)).join('')+'</div>'+input('intro','checkbox','yes',T('إيقاف الترحيب','Disable welcome')).replace('<input','<input '+(localStorage.skipHQ?'checked':''))+(D.local?btn('logout',T('خروج','Sign out'))+btn('revoke',T('تسجيل الخروج من جميع الأجهزة','Revoke all sessions'),M.id)+D.sessions.map(s=>'<p>'+h(s.agent)+' · '+h(new Date(s.created).toLocaleString())+'</p>').join(''):'<a class="button" href="/signout-with-chatgpt?return_to=/">Sign out</a>'))
  case 'inbox':return title+btn('refresh',T('تحديث','Refresh'))+card(list(R.filter(r=>r.to===M.id||r.kind==='announcement'&&r.status==='published'||r.kind==='reply'&&R.find(p=>p.id===r.parent)?.owner===M.id).slice(0,60)))
  case 'sim':return title+card('<form id="sim">'+input('fund','number',0,T('التمويل المتاح','Funding'))+input('fixed','number',0,T('التكاليف الثابتة','Fixed costs'))+input('cost','number',5,T('تكلفة المشارك','Per participant'))+input('count','number',100,T('عدد المشاركين','Participants'))+input('sponsor','number',100,T('قيمة باقة الرعاية','Sponsorship package'))+'</form><div id="result"></div>')
  case 'arena':return title+'<a class="button" rel="noopener noreferrer" target="_blank" href="/lab.html">JavaScript Lab ↗</a>'+arenaView()
@@ -289,6 +289,7 @@ document.addEventListener('click',async e=>{
  break}
  case 'pushOn':case 'pushOff':await pushDevice(act==='pushOff');break
  case 'alerts':await toggleAlerts();break
+ case 'notificationPrefs':notificationPrefsUI();break
  case 'bookDay':add('meeting');modal.querySelector('[name=date]').value=id+'T12:00';break
  case 'subtask':{const r=R.find(a=>a.id===id);add('task');const parent=modal.querySelector('[name=parent]');parent.add(new Option(r.title,id,true,true));if(modal.querySelector('[name=team]'))modal.querySelector('[name=team]').value=r.team;break}
  case 'month':offset+=Number(id);render();break
@@ -548,7 +549,7 @@ setInterval(async()=>{
  const fresh=await api()
  if(!fresh.me||JSON.stringify(fresh.me)!==JSON.stringify(M)){location.reload();return}
  if(localStorage.getItem(alertsKey())&&'Notification' in window&&Notification.permission==='granted'){
- const changed=fresh.records.find(x=>x.owner!==M.id&&(x.to===M.id||x.kind==='announcement'&&x.status==='published')&&!D.records.some(y=>y.id===x.id&&y.rev===x.rev))
+ const changed=fresh.records.find(x=>x.owner!==M.id&&(x.kind==='task'&&x.to===M.id&&fresh.notificationPrefs?.tasks!==false||x.kind==='chat'&&x.to===M.id&&fresh.notificationPrefs?.messages!==false||x.kind==='announcement'&&x.status==='published'&&fresh.notificationPrefs?.announcements!==false)&&!D.records.some(y=>y.id===x.id&&y.rev===x.rev))
  if(changed&&sessionStorage.getItem(alertsKey())!==changed.id+changed.rev){
  sessionStorage.setItem(alertsKey(),changed.id+changed.rev)
  navigator.serviceWorker.ready.then(reg=>reg.showNotification('IEEE CS IU',{body:T('تحديث جديد في صندوق الوارد','New inbox update'),tag:'cs-iu'})).catch(()=>{})
@@ -632,6 +633,11 @@ function bestDays(a){
 }
 function network(a){
  return card(head('Interactive Network Map')+'<div class="tools">'+[...new Set(a.map(x=>x.tag||L('partner')))].map(t=>'<details open class="branch"><summary>'+h(t)+'</summary>'+a.filter(x=>(x.tag||L('partner'))===t).map(r=>btn('detail',h(r.title),r.id)).join('')+'</details>').join('')+'</div>')
+}
+function notificationLabel(k){return ({tasks:T('تحديثات المهام','Task updates'),messages:T('الرسائل المباشرة','Direct messages'),announcements:T('الإعلانات أثناء فتح المنصة','Announcements while workspace is open')})[k]}
+function notificationPrefsUI(){
+ const keys=['tasks','messages','announcements']
+ dialog(T('تفضيلات الإشعارات','Notification preferences'),keys.map(k=>'<label><input type="checkbox" name="'+k+'" value="yes" '+(D.notificationPrefs?.[k]!==false?'checked':'')+'> '+h(notificationLabel(k))+'</label>').join(''),x=>save({action:'notificationPrefs',values:Object.fromEntries(keys.map(k=>[k,x[k]==='yes']))}))
 }
 function alertsKey(){return 'hq-notify-'+M.id}
 async function toggleAlerts(){
