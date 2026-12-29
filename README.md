@@ -15,3 +15,25 @@ For a local owner preview only, run node local-hq.mjs and open http://127.0.0.1:
 After changing the public site, run npm ci and npm run build before rebuilding the Worker. Configure the target project in .openai/hosting.json locally. Bind DB and BUCKET and apply the SQL migrations in order. Configure OWNER_EMAIL_SHA256 (lowercase hex SHA-256 of the trimmed lowercase owner email) and CS_COMMUNITY_URL privately on the server. Use only a trusted hosting gateway that sets authenticated identity headers and strips client-supplied identity headers. Optional external integrations are disabled without their secrets.
 
 This snapshot excludes live database contents, account credentials and private uploads. The pre-existing source zip on main predates the workspace. Use the unpacked source files here.
+
+## Independent edition
+Windows with Node 24+ and npm: run ./start-iu.ps1 from PowerShell. Enter the owner email once. Open the private activation URL in %LOCALAPPDATA%/IEEE-CS-IU/owner-link.txt within 24 hours. The server removes this file after activation. Reuse the same data folder on restart. Never upload the folder. The local server uses http://localhost:4174/hq/ and terminates when the terminal closes. No mock owner, ChatGPT account or external model key is required.
+
+Other systems: npm ci --prefix standalone --ignore-scripts, node build-hq.mjs, then launch node standalone/server.mjs with OWNER_EMAIL and an absolute persistent DATA_DIR. Set PUBLIC_ORIGIN to the exact public HTTPS origin before initial startup when using a reverse proxy. Forward the original Host and Origin to the loopback listener. Use one server instance with persistent SQLite storage. The server ignores incoming identity headers. Use standalone/server.mjs for this edition, never local-hq.mjs. Run node test-hq.mjs and node standalone/test.mjs from the repository root.
+
+Optional PUSH_CONTACT (mailto: address) enables push setup. A user can enable device push for the current signed-in session. Task assignments, task state changes and direct messages trigger generic notifications. Endpoints are limited to FCM, Mozilla and Apple. Configure CS_COMMUNITY_URL privately for the CS member link. Campaign sharing is manual. The on-device draft editor uses an installed browser model when available or fills an editable template.
+
+A new installation starts empty. Existing hosted accounts, private uploads and tasks are not included. Back up and securely migrate the hosted database and attachments before switching users. Hosting and a public URL are not provided by this branch.
+
+## Cloudflare production
+https://ieee-cs-iu.ieee-cs-iu.workers.dev/hq/
+
+Run node cloudflare.mjs on Node 24+ to build dist/packed.mjs for Workers. Deploy it as the ES module entry point with the DB binding set to the existing iu-chapter D1 database. Do not recreate production tables. New databases require drizzle/*.sql in sequence followed by cloudflare.sql. Retain the private CS_COMMUNITY_URL and VAPID_PRIVATE bindings, and VAPID_PUBLIC (base64url raw P-256 public key). The private push key is a JWK encoded as JSON. No login headers are trusted. File contents are stored in D1 in 512000-byte chunks. The old deployment is not synchronized. Do not upload private data or activation URLs to GitHub.
+
+## Free automation and AI extension
+
+The owner can enable event-to-campaign drafts and daily task digests independently in Automation Studio (off by default; automatic or owner approval). Only published public events produce campaign drafts; these still require publication approval and a human posting on the chapter account. Approved campaigns can be exported to the device calendar; no social account password or access token is stored. Receipts record a user-supplied publication URL; they do not verify ownership with the social provider.
+
+Cloudflare cron: 0 6 * * * (09:00 Asia/Amman). The scheduled handler creates no more than 40 recipient-specific inbox digests per run, deduplicated by day, honoring task notification preferences. Digests are in-app, not background push, and are retained 14 days. The owner can also execute the digest manually in review or automatic mode. No schedule is needed for the standalone host's manual mode.
+
+Optional Workers AI binding AI uses @cf/meta/llama-3.1-8b-instruct-fast, limited to eight requests per UTC day across the chapter, 1200 prompt characters and 384 output tokens each. Owner or individually assigned copilot permission only; user consent is mandatory, and only typed prompt text is sent. No database records, private member files, or secrets are sent automatically. Keep the Cloudflare account on Workers Free; do not use a paid model or upgrade the plan. The local drafting workflow remains available without AI. In the deployed version, use the existing DB and secret bindings and add the AI binding; register the cron separately. No database migration is required.

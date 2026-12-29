@@ -36,3 +36,12 @@ next-env.d.ts
 *.sqlite3
 *.db
 .wrangler/
+
+/standalone/private/
+*.sqlite-*
+node_modules/
+
+# Private deployment credentials and owner activation
+owner-activation.txt
+owner-link.txt
+cf-local/

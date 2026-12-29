@@ -16,7 +16,7 @@ const groups=[
 ['التواصل|Community','announcement chat idea decision file course arena'],
 ['المتطوعون|Team','org availability absence rank skill profile leave request ticket complaint pulse'],
 ['الإدارة|Management','people connectHQ score badge money sim partner campaign post link reports audit security settings']]
-const rights='moneyRead moneyApprove verify publish money complaint partner post link campaign decision score badge task meeting event announcement course project goal file plan'.split(' ')
+const rights='copilot moneyRead moneyApprove verify publish money complaint partner post link campaign decision score badge task meeting event announcement course project goal file plan'.split(' ')
 const access=k=>admin||M.rights.includes(k)
 const lead=()=>M.role==='Team Leader'
 function create(k){return vol&&!!defs[k]&&(['idea','ticket','complaint','pulse','chat','leave','request','skill','availability'].includes(k)||access(k)||!['money','partner','post','link','campaign','decision','score','badge'].includes(k)&&(core||lead()))}
@@ -25,7 +25,8 @@ function can(k){
  if(k==='arena'&&D.exam)return false
  if(portal==='member')return ['passport','course','event','announcement','settings','profile'].includes(k)
  if(!vol)return ['partner','settings'].includes(k)
- if(['people','security','audit','connectHQ'].includes(k))return admin
+ if(k==='connectHQ')return admin||access('copilot')
+ if(['people','security','audit'].includes(k))return admin
  if(['money','sim'].includes(k)&&access('moneyRead'))return true
  if(['money','sim','partner','link','campaign','post'].includes(k))return access(k==='sim'?'money':k)||(['post','campaign'].includes(k)&&access('publish'))
  if(['score','badge'].includes(k))return access(k)
@@ -119,6 +120,7 @@ function collection(k){
  if(k==='task')extra=btn('view',view==='board'?T('قائمة','List'):'Kanban','board')
  if(['meeting','event','task','campaign','plan'].includes(k))extra+=btn('view',T('خط زمني','Timeline'),'time')
  if(k==='money')extra+=go('sim')
+ if(k==='campaign')a.sort((x,y)=>(x.date||'9999').localeCompare(y.date||'9999'))
  if(k==='post')extra+=btn('editor','العربية','ar')+btn('editor','English','en')
  if(k==='score')extra+=btn('rate',T('تقييم شهري','Monthly review'))+(admin?btn('weights',T('الأوزان','Weights')):'')
  if(k==='complaint')extra=''
@@ -127,6 +129,12 @@ function collection(k){
  if(k==='absence'&&D.policy.limit)html+=card(head(T('وصلوا حدّ الغياب المسجّل','Reached absence threshold'))+D.users.filter(u=>a.filter(x=>x.to===u.id&&x.status==='done').length>=D.policy.limit).map(u=>tag(u.name)).join(''))
  if(k==='partner'&&a.length)html+=network(a)
  if(k==='availability'&&(lead()||core))html+=bestDays(a)
+ if(k==='campaign'){
+ const now=new Date(Date.now()+10800000).toISOString().slice(0,16)
+ const ready=a.filter(r=>r.status==='done'&&(!r.date||r.date<=now))
+ const later=a.filter(r=>r.status==='done'&&r.date>now)
+ html+=card(head(T('جدول النشر بتوقيت عمّان','Publishing queue · Amman'))+tag(T('جاهز الآن ','Ready ')+ready.length)+tag(T('مجدول ','Scheduled ')+later.length)+tag(T('موثّق ','Recorded ')+a.filter(x=>x.receipt).length)+'<p>'+T('انشر من حساب الفرع ثم أرفق رابط المنشور. الجدولة هنا للتذكير.','Share from the chapter account and attach the post URL. Scheduling provides reminders.')+'</p>'+ready.map(x=>btn('detail',h(x.title),x.id)).join(''))
+ }
  if(k==='skill')html+=skillTree()
  if(k==='availability')html+='<p>'+T('شارك فترات التفرغ فقط، بدون تفاصيل جدولك الشخصي.','Share free time only. Do not include personal commitments.')+'</p>'
  if(k==='pulse')return html+card(D.pulse?D.pulse.avg+' / 5 · '+D.pulse.count:T('النتائج الإجمالية تظهر للإدارة بعد 5 مشاركات بالشهر.','Aggregate visible to management after five monthly responses.'))
@@ -140,7 +148,7 @@ function screenHTML(){
  const title='<h1>'+h(L(page))+'</h1>'
  switch(page){
  case 'calendarHQ':return calendarHQ()
- case 'connectHQ':return connections()+flowStudio()
+ case 'connectHQ':return connections()+(admin?flowStudio():'')
  case 'home':return dashboard()
  case 'people':return head(L(page),btn('requirements',T('شروط العضوية','Membership rules'))+btn('import','Excel')+btn('user',icon('plus')+T('إضافة حساب','Add account'),'','primary'))+'<div class="grid">'+D.users.map(u=>card(head(u.name,tag(u.pending?T('طلب جديد','Pending'):u.active?u.role:T('مجمّد','Frozen')))+'<p>'+h(u.team)+'</p><small>'+h(u.email)+'</small><div class="tools">'+btn('user',L('people'),u.id)+btn('preview','Access Preview',u.id)+(u.id!=='owner'&&u.active?btn('invite',T('رابط التفعيل','Activation link'),u.id,'primary')+btn('revoke',T('إلغاء الجلسات','Revoke sessions'),u.id):'')+'</div>')).join('')+'</div>'
  case 'org':return title+(admin?btn('sandbox','Sandbox Mode'):'')+'<div class="grid">'+teams().map(t=>card(head(t)+D.users.filter(u=>u.team===t&&u.active!==false).map(u=>'<div class="line"><div class="grow">'+h(u.name)+'</div>'+tag(u.role)+(admin?btn('user','↗',u.id):'')+'</div>').join(''))).join('')+'</div>'
@@ -151,10 +159,10 @@ function screenHTML(){
  case 'passport':return title+qrLink({person:M.id})+'<div class="pass"><div class="eyebrow">IEEE CS IU · MEMBER</div><h1>'+h(M.name)+'</h1><b>'+h(M.id.slice(0,8).toUpperCase())+' · '+T('عضوية معتمدة محلياً','Chapter approved')+'</b></div><div class="tools"><a class="button primary" href="'+h(D.community)+'" rel="noreferrer" target="_blank">WhatsApp ↗</a>'+go('course')+go('event')+'</div>'
  case 'audit':return title+card(D.audit.map(x=>'<div class="line">'+h(name(x.actor))+' · '+h(L(x.action))+'<small>'+h(new Date(x.at).toLocaleString())+'</small></div>').join('')||empty())
  case 'security':return title+btn('mfa',T('التحقق بخطوتين','Two-step verification'))+card(head('Emergency Lockdown',btn('lock',D.locked?T('إلغاء القفل','Unlock'):T('تجميد الوصول','Lock'),'','danger'))+'<p>'+T('يمنع وصول باقي الحسابات لبيانات المنصة لحين رفع القفل.','Blocks workspace access for all other accounts until unlocked.')+'</p>'+go('audit'))
- case 'settings':return title+card(head(T('تنبيهات الجهاز أثناء فتح المنصة','Device alerts while workspace is open'),btn('alerts',localStorage.getItem(alertsKey())?'ON':'OFF')))+(admin?btn('policy',T('الغياب والامتحانات والنقاط','Attendance, exams & XP'),'','primary'):'')+card('<div class="tools">'+[['','Futuristic'],['light','Light'],['game','Gamified'],['pro','Professional']].map(([v,t])=>btn('theme',t,v)).join('')+'</div>'+input('intro','checkbox','yes',T('إيقاف الترحيب','Disable welcome')).replace('<input','<input '+(localStorage.skipHQ?'checked':''))+(D.local?btn('logout',T('خروج','Sign out'))+btn('revoke',T('تسجيل الخروج من جميع الأجهزة','Revoke all sessions'),M.id)+D.sessions.map(s=>'<p>'+h(s.agent)+' · '+h(new Date(s.created).toLocaleString())+'</p>').join(''):'<a class="button" href="/signout-with-chatgpt?return_to=/">Sign out</a>'))
+ case 'settings':return title+card(head(T('تفضيلات الإشعارات','Notification preferences'),btn('notificationPrefs',T('تخصيص','Customize')))+['tasks','messages','announcements'].map(k=>'<div class="line"><b class="grow">'+h(notificationLabel(k))+'</b>'+tag(D.notificationPrefs?.[k]===false?'OFF':'ON')+'</div>').join(''))+(D.pushKey&&D.local?card(head('Web Push',btn('testPush',T('اختبار','Test'))+btn('pushOn',T('تفعيل على الجهاز','Enable'))+btn('pushOff',T('إلغاء','Disable')))):'')+card(head(T('تنبيهات الجهاز أثناء فتح المنصة','Device alerts while workspace is open'),btn('alerts',localStorage.getItem(alertsKey())?'ON':'OFF')))+(admin?btn('policy',T('الغياب والامتحانات والنقاط','Attendance, exams & XP'),'','primary'):'')+card('<div class="tools">'+[['','Futuristic'],['light','Light'],['game','Gamified'],['pro','Professional']].map(([v,t])=>btn('theme',t,v)).join('')+'</div>'+input('intro','checkbox','yes',T('إيقاف الترحيب','Disable welcome')).replace('<input','<input '+(localStorage.skipHQ?'checked':''))+(D.local?btn('logout',T('خروج','Sign out'))+btn('revoke',T('تسجيل الخروج من جميع الأجهزة','Revoke all sessions'),M.id)+D.sessions.map(s=>'<p>'+h(s.agent)+' · '+h(new Date(s.created).toLocaleString())+'</p>').join(''):'<a class="button" href="/signout-with-chatgpt?return_to=/">Sign out</a>'))
  case 'inbox':return title+btn('refresh',T('تحديث','Refresh'))+card(list(R.filter(r=>r.to===M.id||r.kind==='announcement'&&r.status==='published'||r.kind==='reply'&&R.find(p=>p.id===r.parent)?.owner===M.id).slice(0,60)))
  case 'sim':return title+card('<form id="sim">'+input('fund','number',0,T('التمويل المتاح','Funding'))+input('fixed','number',0,T('التكاليف الثابتة','Fixed costs'))+input('cost','number',5,T('تكلفة المشارك','Per participant'))+input('count','number',100,T('عدد المشاركين','Participants'))+input('sponsor','number',100,T('قيمة باقة الرعاية','Sponsorship package'))+'</form><div id="result"></div>')
- case 'arena':return title+arenaView()
+ case 'arena':return title+'<a class="button" rel="noopener noreferrer" target="_blank" href="/lab.html">JavaScript Lab ↗</a>'+arenaView()
  default:return collection(page)
  }
 }
@@ -201,11 +209,13 @@ function detail(id){
  else if(r.kind==='meeting'&&full)states=['live','closed','open']
  else if(full)states=['open','progress','review','done','rejected']
  else if(r.kind==='task'&&r.to===M.id&&!done(r))states=['progress','review']
+ if(r.kind==='campaign'&&r.date&&r.status==='done')html+=btn('calendar',T('أضف موعد النشر للتقويم','Add publishing date to calendar'),id)
  if(r.kind==='task'&&r.deadline||r.kind==='campaign'&&r.date)html+=btn('calendar',T('تذكير في تقويم الهاتف','Calendar reminder'),r.id)
  if(r.kind==='campaign'){
  states=states.filter(s=>s!=='done')
  if(access('publish'))states.push('done')
- if(r.status==='done'&&access('campaign'))html+=btn('shareCampaign',T('مشاركة المنشور المعتمد','Share approved post'),id)
+ if(r.receipt){states=[];html+='<a class="button" target="_blank" rel="noopener noreferrer" href="'+h(r.receipt)+'">'+T('رابط المنشور','Post link')+' ↗</a> '+h(name(r.sharedBy))}
+ if(r.status==='done'&&access('campaign'))html+=btn('receipt',T('توثيق رابط النشر','Record post URL'),id)+btn('shareCampaign',T('مشاركة المنشور المعتمد','Share approved post'),id)
  }
  if(r.kind==='money'&&!access('moneyApprove'))states=states.filter(s=>!['done','rejected'].includes(s))
  html+='<div class="tools" style="margin-block:16px">'+states.filter(s=>s!==r.status).map(s=>btn('state',L(s),id+'|'+s,s==='done'||s==='published'?'primary':'')).join('')+'</div>'
@@ -266,7 +276,7 @@ document.addEventListener('click',async e=>{
  case 'portfolio':portfolioUI();break
  case 'shareCampaign':{
  const r=R.find(x=>x.id===id&&x.kind==='campaign'&&x.status==='done')
- if(!r||!access('campaign'))break
+ if(!r||!access('campaign')||r.date&&r.date>new Date(Date.now()+10800000).toISOString().slice(0,16))break
  const text=[r.title,r.text,r.url].filter(Boolean).join('\n')
  if(navigator.share)await navigator.share({text})
  else{await navigator.clipboard.writeText(text);toast(T('تم نسخ المنشور','Post copied'))}
@@ -274,7 +284,18 @@ document.addEventListener('click',async e=>{
  case 'quiz':quiz(+id);break
  case 'flows':preferences();break
  case 'runFlow':await save({action:'runFlow',id});break
+ case 'runCampaignFlow':await save({action:'runCampaignFlow',id});break
+ case 'runReminders':{const r=await api({action:'runReminders'});await load();toast(T('تم إنشاء ','Created ')+r.created+T(' تذكير',' reminders'));break}
+ case 'freeAI':freeAIUI();break
+ case 'copyAI':await navigator.clipboard.writeText($('#aiResult').value);toast(T('تم النسخ','Copied'));break
+ case 'testPush':await api({action:'testPush'});toast(T('أُرسل طلب الاختبار','Test queued'));break
+ case 'receipt':{
+ const item=R.find(x=>x.id===id)
+ dialog(T('توثيق النشر اليدوي','Record manual publication'),input('link','url','','Instagram / LinkedIn',true),x=>save({...x,action:'receipt',id,rev:item.rev}))
+ break}
+ case 'pushOn':case 'pushOff':await pushDevice(act==='pushOff');break
  case 'alerts':await toggleAlerts();break
+ case 'notificationPrefs':notificationPrefsUI();break
  case 'bookDay':add('meeting');modal.querySelector('[name=date]').value=id+'T12:00';break
  case 'subtask':{const r=R.find(a=>a.id===id);add('task');const parent=modal.querySelector('[name=parent]');parent.add(new Option(r.title,id,true,true));if(modal.querySelector('[name=team]'))modal.querySelector('[name=team]').value=r.team;break}
  case 'month':offset+=Number(id);render();break
@@ -299,6 +320,7 @@ document.addEventListener('click',async e=>{
  case 'revoke':if(confirm(T('إلغاء الجلسات والدعوات؟','Revoke sessions and invites?')))await save({action:'revoke',id});break
  case 'copyInvite':$('#inviteURL').select();await navigator.clipboard.writeText($('#inviteURL').value);toast(T('تم النسخ','Copied'));break
  case 'mfa':mfaForm();break
+ case 'offlineDraft':draftLocal();break
  case 'chairLocal':localChair();break
  case 'agenda':{
  if(!admin)break
@@ -330,7 +352,7 @@ document.addEventListener('click',async e=>{
  case 'detail':detail(id);break
  case 'print':print();break
  case 'export':csv();break
- case 'preview':{let u=D.users.find(x=>x.id===id);dialog('Access Preview',card(head(u.name)+tag(u.role)+' · '+h(u.team)+'<p>'+T('صلاحيات إضافية','Additional rights')+'</p>'+u.rights.map(k=>tag(L(k))).join(' ')+'<p>'+T('عضوية CS','CS member')+' '+(u.member?'✓':'—')+'</p>'));break}
+ case 'preview':{let u=D.users.find(x=>x.id===id);const p=await api({action:'previewAccess',id});dialog('Access Preview',card(head(T('السجلات المتاحة','Visible records'),tag(p.active?T('نشط','Active'):T('مقيّد','Restricted')))+Object.entries(p.counts).map(([k,v])=>'<div class="line"><span class="grow">'+h(L(k))+'</span>'+tag(v)+'</div>').join(''))+card(head(u.name)+tag(u.role)+' · '+h(u.team)+'<p>'+T('صلاحيات إضافية','Additional rights')+'</p>'+u.rights.map(k=>tag(L(k))).join(' ')+'<p>'+T('عضوية CS','CS member')+' '+(u.member?'✓':'—')+'</p>'));break}
  case 'state':{const [key,status]=id.split('|');if(status==='published'&&!confirm(T('اعتماد النشر للجمهور المحدد؟','Publish to selected audience?')))return;await save({action:'state',id:key,status});break}
  case 'child':{let [parent,kind,value]=id.split('|');await save({action:'create',kind,parent,value,title:L(kind)});break}
  case 'remove':case 'lock':if(confirm(T('تأكيد الإجراء؟','Confirm action?')))await save({action:act,id});break
@@ -437,7 +459,7 @@ function loginScreen(){
  const code=new URLSearchParams(location.hash.slice(1)).get('activate')||''
  document.body.className=''
  M=null;R=[];D=null;modal.close()
- root.innerHTML='<div class="login"><div class="card"><div class="logo"><img src="/brand/cs-iu-icon-512.png"><strong>IEEE CS IU</strong>'+btn('lang',ar?'EN':'عربي')+'</div><div class="eyebrow">Isra University · Workspace</div><h1>'+ (code?T('فعّل حسابك','Activate your account'):T('أهلاً بعودتك','Welcome back'))+'</h1><p class="muted">'+(code?T('استخدم الإيميل المسجّل لدى الفرع وأنشئ كلمة مرور خاصة بك.','Use your invited email and choose a new password.'):T('بوابة المتطوعين وأعضاء جمعية الحاسوب','Volunteer and CS member portal'))+'</p><form id="auth">'+input('email','email','',L('email'),true).replace('<input','<input autocomplete="username"')+input('password','password','',T('كلمة المرور','Password'),true).replace('<input','<input minlength="12" autocomplete="'+(code?'new-password':'current-password')+'"')+(code?'<small>'+T('12 حرف على الأقل، بحد أقصى 72 بايت.','At least 12 characters, up to 72 bytes.')+'</small>'+input('again','password','',T('تأكيد كلمة المرور','Repeat password'),true)+'<label><input type="checkbox" name="mfa"> '+T('تفعيل التحقق بخطوتين بتطبيق المصادقة','Use an authenticator app')+'</label>':'')+'<div id="second"></div><div id="loginMsg" role="alert"></div><button class="primary">'+(code?T('تفعيل الحساب','Activate'):T('تسجيل الدخول','Sign in'))+' ↗</button></form><p class="muted">'+T('أول مرة أو نسيت كلمة المرور؟ اطلب رابط تفعيل خاص من مسؤول الفرع.','First visit or forgotten password? Request a private activation link from your chapter administrator.')+'</p><div class="head" style="margin-top:20px"><a href="/'+lang+'/">'+T('الموقع الرسمي','Website')+'</a><a class="muted" href="/signin-with-chatgpt?return_to=/hq/">'+T('دخول مالك الموقع','Site owner')+'</a></div></div><div class="visual"><canvas></canvas></div></div>'
+ root.innerHTML='<div class="login"><div class="card"><div class="logo"><img src="/brand/cs-iu-icon-512.png"><strong>IEEE CS IU</strong>'+btn('lang',ar?'EN':'عربي')+'</div><div class="eyebrow">Isra University · Workspace</div><h1>'+ (code?T('فعّل حسابك','Activate your account'):T('أهلاً بعودتك','Welcome back'))+'</h1><p class="muted">'+(code?T('استخدم الإيميل المسجّل لدى الفرع وأنشئ كلمة مرور خاصة بك.','Use your invited email and choose a new password.'):T('بوابة المتطوعين وأعضاء جمعية الحاسوب','Volunteer and CS member portal'))+'</p><form id="auth">'+input('email','email','',L('email'),true).replace('<input','<input autocomplete="username"')+input('password','password','',T('كلمة المرور','Password'),true).replace('<input','<input minlength="12" autocomplete="'+(code?'new-password':'current-password')+'"')+(code?'<small>'+T('12 حرف على الأقل، بحد أقصى 72 بايت.','At least 12 characters, up to 72 bytes.')+'</small>'+input('again','password','',T('تأكيد كلمة المرور','Repeat password'),true)+'<label><input type="checkbox" name="mfa"> '+T('تفعيل التحقق بخطوتين بتطبيق المصادقة','Use an authenticator app')+'</label>':'')+'<div id="second"></div><div id="loginMsg" role="alert"></div><button class="primary">'+(code?T('تفعيل الحساب','Activate'):T('تسجيل الدخول','Sign in'))+' ↗</button></form><p class="muted">'+T('أول مرة أو نسيت كلمة المرور؟ اطلب رابط تفعيل خاص من مسؤول الفرع.','First visit or forgotten password? Request a private activation link from your chapter administrator.')+'</p><div class="head" style="margin-top:20px"><a href="/'+lang+'/">'+T('الموقع الرسمي','Website')+'</a></div></div><div class="visual"><canvas></canvas></div></div>'
  orbit($('.visual canvas'))
  let seed=''
  $('#auth').onsubmit=async e=>{
@@ -521,7 +543,11 @@ function calendarHQ(){
  return html+'</div>'
 }
 function connections(){
- return head(L('connectHQ'))+card(head('Chair Copilot',tag(T('محلي','Local')))+btn('chairLocal',T('تحليل المهام وتجهيز الاجتماع','Analyse tasks and draft agenda'),'','primary'))+'<div class="grid">'+card(head('Chair AI Copilot',tag(D.integrations.ai?'ON':'OFF'))+(D.integrations.ai?btn('ai',T('مسودة جديدة','New draft')):T('المساعد المحلي متاح مجاناً أعلاه','Use local analysis above for free')))+card(head('Resend',tag(D.integrations.mail?'ON':'OFF'))+(D.integrations.mail?T('من بطاقة العضو','From member card'):T('افتح مسودة البريد من رابط التفعيل داخل بطاقة العضو','Open a draft from the activation link in a member card')))+card(head(T('تقويم الهاتف','Device calendar'))+T('من تفاصيل الاجتماع أو الفعالية اختر إضافة للتقويم.','Choose Add to calendar on any meeting or event.'))+'</div>'
+ return head(L('connectHQ'))+'<div class="grid">'+card(head('Chair AI Copilot',tag(D.integrations.freeAI?T('حصة مجانية','Free quota'):T('محلي','Local')))+btn('offlineDraft',T('مسودة محلية','On-device draft'))+(D.integrations.freeAI?btn('freeAI',T('إنشاء مسودة بالذكاء الاصطناعي','Generate AI draft'),'','primary'):'')+(admin?btn('chairLocal',T('تحليل المهام وتجهيز الاجتماع','Analyse tasks and draft agenda')):'')+'<p class="muted">'+T('8 طلبات يومياً للفرع. لا تُرسل سجلات المتطوعين تلقائياً.','8 AI requests per day for the chapter. Volunteer records are never sent automatically.')+'</p>')+(admin?card(head(T('البريد والتقويم','Email & calendar'))+T('مسودات دعوة البريد من بطاقة العضو. نزّل ملف التقويم من تفاصيل المهام والاجتماعات.','Open an invitation email draft from a member card. Download calendar files from task and meeting details.')):'')+card(head(T('حسابات الفرع الرسمية','Official chapter accounts'))+'<div class="tools"><a class="button" rel="noopener noreferrer" target="_blank" href="https://www.instagram.com/ieee.cs.iu/">Instagram</a><a class="button" rel="noopener noreferrer" target="_blank" href="https://www.linkedin.com/company/ieee-computer-society-iu/">LinkedIn</a></div><p class="muted">'+T('النشر يدوي بحساب الفرع بعد اعتماد المسودة؛ لا تُحفظ كلمات مرور المنصات.','Publish manually from the chapter account after approval. Social passwords are not stored.')+'</p>')+'</div>'
+}
+function freeAIUI(){
+ dialog('Chair AI Copilot','<p>'+T('أرسل نصاً غير سري فقط إلى نموذج Cloudflare. لا تضع كلمات مرور أو أسماء أو معلومات خاصة.','Send only non-confidential text to Cloudflare’s model. Do not include passwords, names or private information.')+'</p><textarea name="prompt" maxlength="1200" rows="5" required placeholder="'+h(T('مثال: اكتب إعلاناً لورشة برمجة للمبتدئين','Example: Draft a beginner coding workshop announcement'))+'"></textarea><label><input name="consent" type="checkbox" required> '+T('أوافق على إرسال النص إلى نموذج Cloudflare','I consent to sending this text to Cloudflare’s model')+'</label><textarea id="aiResult" rows="8" placeholder="'+h(T('المسودة القابلة للتعديل','Editable draft'))+'"></textarea>'+btn('copyAI',T('نسخ المسودة','Copy draft')),async x=>{const r=await api({action:'aiDraft',prompt:x.prompt,consent:x.consent==='on'});$('#aiResult').value=r.text})
+ modal.querySelector('form button.primary').textContent=T('إنشاء','Generate')
 }
 function assistantDialog(){
  dialog('Chair AI Copilot','<p>'+T('سيرسل النص المكتوب فقط لخدمة OpenAI. لا تدخل بيانات شخصية أو سرية.','Only your text is sent to OpenAI. Omit sensitive data.')+'</p><textarea name="prompt" required maxlength="3000"></textarea><p id="answer" style="white-space:pre-wrap"></p>',async x=>{const r=await api({action:'copilot',prompt:x.prompt});$('#answer').textContent=r.text})
@@ -533,7 +559,7 @@ setInterval(async()=>{
  const fresh=await api()
  if(!fresh.me||JSON.stringify(fresh.me)!==JSON.stringify(M)){location.reload();return}
  if(localStorage.getItem(alertsKey())&&'Notification' in window&&Notification.permission==='granted'){
- const changed=fresh.records.find(x=>x.owner!==M.id&&(x.to===M.id||x.kind==='announcement'&&x.status==='published')&&!D.records.some(y=>y.id===x.id&&y.rev===x.rev))
+ const changed=fresh.records.find(x=>x.owner!==M.id&&(x.kind==='task'&&x.to===M.id&&fresh.notificationPrefs?.tasks!==false||x.kind==='chat'&&x.to===M.id&&fresh.notificationPrefs?.messages!==false||x.kind==='announcement'&&x.status==='published'&&fresh.notificationPrefs?.announcements!==false)&&!D.records.some(y=>y.id===x.id&&y.rev===x.rev))
  if(changed&&sessionStorage.getItem(alertsKey())!==changed.id+changed.rev){
  sessionStorage.setItem(alertsKey(),changed.id+changed.rev)
  navigator.serviceWorker.ready.then(reg=>reg.showNotification('IEEE CS IU',{body:T('تحديث جديد في صندوق الوارد','New inbox update'),tag:'cs-iu'})).catch(()=>{})
@@ -604,11 +630,14 @@ function quiz(n){
 }
 function flowStudio(){
  const pending=R.filter(r=>D.flows[r.kind]==='review'&&((r.kind==='event'&&r.status==='published')||(r.kind==='decision'&&r.status==='done'))&&!R.some(p=>p.id==='project-'+r.id))
- return card(head('Automation Studio',btn('flows',T('تعديل','Configure')))+['event','decision'].map(k=>'<p>'+L(k)+' → '+L('project')+' · '+h(D.flows[k])+'</p>').join('')+pending.map(r=>'<div class="line"><b class="grow">'+h(r.title)+'</b>'+btn('runFlow',T('اعتماد إنشاء المشروع','Approve project'),r.id)+'</div>').join(''))
+ const campaigns=R.filter(r=>D.flows.eventCampaign==='review'&&r.kind==='event'&&r.status==='published'&&r.audience==='public'&&!R.some(p=>p.id==='campaign-'+r.id))
+ const modes={off:T('متوقف','Off'),manual:T('حسب الاختيار','Manual'),auto:T('تلقائي','Automatic'),review:T('يتطلب موافقتك','Approval required')}
+ return card(head('Automation Studio',btn('flows',T('تعديل','Configure')))+(D.automationStatus?'<p class="muted">'+T('آخر تشغيل مجدول: ','Last scheduled run: ')+h(new Date(D.automationStatus.at).toLocaleString())+' · '+h(D.automationStatus.created)+'</p>':'')+['event','decision','eventCampaign','taskReminder'].map(k=>'<div class="line"><b class="grow">'+h(({event:T('فعالية ← مشروع','Event → project'),decision:T('قرار ← مشروع','Decision → project'),eventCampaign:T('فعالية عامة ← مسودة نشر','Public event → campaign draft'),taskReminder:T('تذكير يومي بالمهام · 9 صباحاً','Daily task digest · 9 AM')})[k])+'</b>'+tag(modes[D.flows[k]])+'</div>').join('')+pending.map(r=>'<div class="line"><b class="grow">'+h(r.title)+'</b>'+btn('runFlow',T('اعتماد إنشاء المشروع','Approve project'),r.id)+'</div>').join('')+campaigns.map(r=>'<div class="line"><b class="grow">'+h(r.title)+'</b>'+btn('runCampaignFlow',T('إنشاء مسودة نشر','Create campaign draft'),r.id)+'</div>').join('')+(D.flows.taskReminder!=='off'?btn('runReminders',T('إنشاء تذكيرات اليوم الآن','Create today’s reminders now')):'')+'<p class="muted">'+T('المسودات لا تُنشر تلقائياً. التذكيرات داخل صندوق الوارد وتراعي تفضيلات المتطوع.','Drafts are never published automatically. Digests appear in the inbox and honor volunteer preferences.')+'</p>')
 }
 function preferences(){
- const opts=[['manual',T('عند اختيار تحويل لمشروع من المالك','Owner tagged only')],['auto',T('تلقائياً','Automatic')],['review',T('بعد موافقتي','My approval')]]
- dialog('Automation Studio',select('event',opts,D.flows.event,T('نشر فعالية ← مشروع','Published event → project'))+select('decision',opts,D.flows.decision,T('اعتماد قرار ← مشروع','Approved decision → project')),x=>save({...x,action:'flows'}))
+ const simple=[['off',T('متوقف','Off')],['auto',T('تلقائياً','Automatic')],['review',T('بعد موافقتي','My approval')]]
+ const opts=[['manual',T('عند اختيار تحويل لمشروع من المالك','Owner tagged only')],...simple]
+ dialog('Automation Studio',select('event',opts,D.flows.event,T('نشر فعالية ← مشروع','Published event → project'))+select('decision',opts,D.flows.decision,T('اعتماد قرار ← مشروع','Approved decision → project'))+select('eventCampaign',simple,D.flows.eventCampaign,T('فعالية عامة ← مسودة نشر','Public event → campaign draft'))+select('taskReminder',simple,D.flows.taskReminder,T('تذكير يومي بالمهام','Daily task digest')),x=>save({...x,action:'flows'}))
 }
 function bestDays(a){
  const dates=Array.from({length:30},(_,i)=>new Date(Date.parse(today())+86400000*i).toISOString().slice(0,10))
@@ -617,6 +646,11 @@ function bestDays(a){
 }
 function network(a){
  return card(head('Interactive Network Map')+'<div class="tools">'+[...new Set(a.map(x=>x.tag||L('partner')))].map(t=>'<details open class="branch"><summary>'+h(t)+'</summary>'+a.filter(x=>(x.tag||L('partner'))===t).map(r=>btn('detail',h(r.title),r.id)).join('')+'</details>').join('')+'</div>')
+}
+function notificationLabel(k){return ({tasks:T('تحديثات المهام','Task updates'),messages:T('الرسائل المباشرة','Direct messages'),announcements:T('الإعلانات أثناء فتح المنصة','Announcements while workspace is open')})[k]}
+function notificationPrefsUI(){
+ const keys=['tasks','messages','announcements']
+ dialog(T('تفضيلات الإشعارات','Notification preferences'),keys.map(k=>'<label><input type="checkbox" name="'+k+'" value="yes" '+(D.notificationPrefs?.[k]!==false?'checked':'')+'> '+h(notificationLabel(k))+'</label>').join(''),x=>save({action:'notificationPrefs',values:Object.fromEntries(keys.map(k=>[k,x[k]==='yes']))}))
 }
 function alertsKey(){return 'hq-notify-'+M.id}
 async function toggleAlerts(){
@@ -675,4 +709,36 @@ function localChair(){
  if(conflicts.length)body+=head(T('راجع توزيع الساعات المفتوحة مقابل التفرغ المسجل','Compare outstanding work with reported availability'))+conflicts.map(({u,hours,free})=>'<p>'+h(u.name)+' · '+hours+' / '+free+' h</p>').join('')
  draft.push(T('الاتفاق على المسؤول والموعد لكل قرار','Assign an owner and deadline to each decision'))
  dialog('Chair Copilot',body+'<textarea id="agendaDraft" rows="8">'+h(draft.join('\n'))+'</textarea>'+btn('agenda',T('تجهيز اجتماع من المسودة','Prepare meeting from draft')))
+}
+async function pushDevice(remove){
+ if(!('PushManager' in window)||!navigator.serviceWorker||!window.isSecureContext)throw Error(T('يلزم متصفح يدعم التنبيهات واتصال آمن','Use a secure browser supporting push'))
+ if(!remove&&await Notification.requestPermission()!=='granted')return toast(T('لم تمنح إذن التنبيهات','Permission required'))
+ const reg=await navigator.serviceWorker.ready
+ let sub=await reg.pushManager.getSubscription()
+ if(!sub&&!remove){
+ const key=D.pushKey.replaceAll('-','+').replaceAll('_','/')
+ sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(atob(key),x=>x.charCodeAt(0))})
+ }
+ if(sub){
+ await api({action:'subscribe',sub:sub.toJSON(),remove})
+ if(remove)await sub.unsubscribe()
+ }
+ toast(remove?T('توقفت التنبيهات','Disabled'):T('مفعلة حتى انتهاء الجلسة','Enabled for this session'))
+}
+function draftLocal(){
+ dialog(T('مسودة داخل الجهاز','On-device draft'),select('format',[['event',L('event')],['meeting',L('meeting')],['task',L('task')]],'event',T('النوع','Type'))+input('subject','text','',L('title'),true)+input('when','text','',T('الموعد والمكان','When and where'))+'<textarea name="notes" placeholder="Details"></textarea><label><input type="checkbox" name="model"> '+T('استخدم نموذج المتصفح إن كان مثبتاً','Use installed browser model if available')+'</label><textarea id="outputDraft" rows="8"></textarea>',async x=>{
+ const output=$('#outputDraft')
+ const intro=x.format==='meeting'?T('فريقنا العزيز، موعد اجتماعنا القادم','Our next team meeting'):x.format==='task'?T('تذكير بالتسليم','Task reminder'):T('ندعوكم للمشاركة في','Join us for')
+ output.value=[intro,x.subject,x.when,x.notes,'IEEE Computer Society · Isra University'].filter(Boolean).join('\n')
+ if(!x.model)return
+ let session
+ try{
+ if(!window.LanguageModel||await window.LanguageModel.availability()!=='available')throw Error()
+ session=await window.LanguageModel.create()
+ const answer=await session.prompt('Rewrite this announcement in the same language. Keep all facts unchanged. Return only the draft.\n'+output.value)
+ if(answer&&output.isConnected)output.value=answer
+ }catch{toast(T('النموذج المحلي غير متاح. جهزنا قالباً قابلاً للتعديل.','Local model unavailable. Editable template ready.'))}
+ finally{session?.destroy()}
+ })
+ modal.querySelector('form button[type=submit],form button:not([type])').textContent=T('إنشاء مسودة','Draft')
 }
