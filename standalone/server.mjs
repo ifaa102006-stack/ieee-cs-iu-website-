@@ -36,6 +36,7 @@ if(process.env.PUSH_CONTACT){
  if(!fs.existsSync(path))fs.writeFileSync(path,JSON.stringify(push.generateVAPIDKeys()),{mode:0o600})
  const keys=JSON.parse(fs.readFileSync(path))
  push.setVapidDetails(process.env.PUSH_CONTACT,keys.publicKey,keys.privateKey)
+ env.hasDevice=(id,session)=>db.prepare('SELECT 1 FROM push WHERE person=? AND session=?').get(id,session)
  env.pushKey=keys.publicKey
  env.subscribe=(person,session,sub,remove)=>{
  const u=new URL(sub.endpoint)

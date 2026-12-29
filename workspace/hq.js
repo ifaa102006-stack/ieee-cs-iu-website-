@@ -119,6 +119,7 @@ function collection(k){
  if(k==='task')extra=btn('view',view==='board'?T('قائمة','List'):'Kanban','board')
  if(['meeting','event','task','campaign','plan'].includes(k))extra+=btn('view',T('خط زمني','Timeline'),'time')
  if(k==='money')extra+=go('sim')
+ if(k==='campaign')a.sort((x,y)=>(x.date||'9999').localeCompare(y.date||'9999'))
  if(k==='post')extra+=btn('editor','العربية','ar')+btn('editor','English','en')
  if(k==='score')extra+=btn('rate',T('تقييم شهري','Monthly review'))+(admin?btn('weights',T('الأوزان','Weights')):'')
  if(k==='complaint')extra=''
@@ -127,6 +128,12 @@ function collection(k){
  if(k==='absence'&&D.policy.limit)html+=card(head(T('وصلوا حدّ الغياب المسجّل','Reached absence threshold'))+D.users.filter(u=>a.filter(x=>x.to===u.id&&x.status==='done').length>=D.policy.limit).map(u=>tag(u.name)).join(''))
  if(k==='partner'&&a.length)html+=network(a)
  if(k==='availability'&&(lead()||core))html+=bestDays(a)
+ if(k==='campaign'){
+ const now=new Date(Date.now()+10800000).toISOString().slice(0,16)
+ const ready=a.filter(r=>r.status==='done'&&(!r.date||r.date<=now))
+ const later=a.filter(r=>r.status==='done'&&r.date>now)
+ html+=card(head(T('جدول النشر بتوقيت عمّان','Publishing queue · Amman'))+tag(T('جاهز الآن ','Ready ')+ready.length)+tag(T('مجدول ','Scheduled ')+later.length)+tag(T('موثّق ','Recorded ')+a.filter(x=>x.receipt).length)+'<p>'+T('انشر من حساب الفرع ثم أرفق رابط المنشور. الجدولة هنا للتذكير.','Share from the chapter account and attach the post URL. Scheduling provides reminders.')+'</p>'+ready.map(x=>btn('detail',h(x.title),x.id)).join(''))
+ }
  if(k==='skill')html+=skillTree()
  if(k==='availability')html+='<p>'+T('شارك فترات التفرغ فقط، بدون تفاصيل جدولك الشخصي.','Share free time only. Do not include personal commitments.')+'</p>'
  if(k==='pulse')return html+card(D.pulse?D.pulse.avg+' / 5 · '+D.pulse.count:T('النتائج الإجمالية تظهر للإدارة بعد 5 مشاركات بالشهر.','Aggregate visible to management after five monthly responses.'))
@@ -151,7 +158,7 @@ function screenHTML(){
  case 'passport':return title+qrLink({person:M.id})+'<div class="pass"><div class="eyebrow">IEEE CS IU · MEMBER</div><h1>'+h(M.name)+'</h1><b>'+h(M.id.slice(0,8).toUpperCase())+' · '+T('عضوية معتمدة محلياً','Chapter approved')+'</b></div><div class="tools"><a class="button primary" href="'+h(D.community)+'" rel="noreferrer" target="_blank">WhatsApp ↗</a>'+go('course')+go('event')+'</div>'
  case 'audit':return title+card(D.audit.map(x=>'<div class="line">'+h(name(x.actor))+' · '+h(L(x.action))+'<small>'+h(new Date(x.at).toLocaleString())+'</small></div>').join('')||empty())
  case 'security':return title+btn('mfa',T('التحقق بخطوتين','Two-step verification'))+card(head('Emergency Lockdown',btn('lock',D.locked?T('إلغاء القفل','Unlock'):T('تجميد الوصول','Lock'),'','danger'))+'<p>'+T('يمنع وصول باقي الحسابات لبيانات المنصة لحين رفع القفل.','Blocks workspace access for all other accounts until unlocked.')+'</p>'+go('audit'))
- case 'settings':return title+(D.pushKey&&D.local?card(head('Web Push',btn('pushOn',T('تفعيل على الجهاز','Enable'))+btn('pushOff',T('إلغاء','Disable')))):'')+card(head(T('تنبيهات الجهاز أثناء فتح المنصة','Device alerts while workspace is open'),btn('alerts',localStorage.getItem(alertsKey())?'ON':'OFF')))+(admin?btn('policy',T('الغياب والامتحانات والنقاط','Attendance, exams & XP'),'','primary'):'')+card('<div class="tools">'+[['','Futuristic'],['light','Light'],['game','Gamified'],['pro','Professional']].map(([v,t])=>btn('theme',t,v)).join('')+'</div>'+input('intro','checkbox','yes',T('إيقاف الترحيب','Disable welcome')).replace('<input','<input '+(localStorage.skipHQ?'checked':''))+(D.local?btn('logout',T('خروج','Sign out'))+btn('revoke',T('تسجيل الخروج من جميع الأجهزة','Revoke all sessions'),M.id)+D.sessions.map(s=>'<p>'+h(s.agent)+' · '+h(new Date(s.created).toLocaleString())+'</p>').join(''):'<a class="button" href="/signout-with-chatgpt?return_to=/">Sign out</a>'))
+ case 'settings':return title+(D.pushKey&&D.local?card(head('Web Push',btn('testPush',T('اختبار','Test'))+btn('pushOn',T('تفعيل على الجهاز','Enable'))+btn('pushOff',T('إلغاء','Disable')))):'')+card(head(T('تنبيهات الجهاز أثناء فتح المنصة','Device alerts while workspace is open'),btn('alerts',localStorage.getItem(alertsKey())?'ON':'OFF')))+(admin?btn('policy',T('الغياب والامتحانات والنقاط','Attendance, exams & XP'),'','primary'):'')+card('<div class="tools">'+[['','Futuristic'],['light','Light'],['game','Gamified'],['pro','Professional']].map(([v,t])=>btn('theme',t,v)).join('')+'</div>'+input('intro','checkbox','yes',T('إيقاف الترحيب','Disable welcome')).replace('<input','<input '+(localStorage.skipHQ?'checked':''))+(D.local?btn('logout',T('خروج','Sign out'))+btn('revoke',T('تسجيل الخروج من جميع الأجهزة','Revoke all sessions'),M.id)+D.sessions.map(s=>'<p>'+h(s.agent)+' · '+h(new Date(s.created).toLocaleString())+'</p>').join(''):'<a class="button" href="/signout-with-chatgpt?return_to=/">Sign out</a>'))
  case 'inbox':return title+btn('refresh',T('تحديث','Refresh'))+card(list(R.filter(r=>r.to===M.id||r.kind==='announcement'&&r.status==='published'||r.kind==='reply'&&R.find(p=>p.id===r.parent)?.owner===M.id).slice(0,60)))
  case 'sim':return title+card('<form id="sim">'+input('fund','number',0,T('التمويل المتاح','Funding'))+input('fixed','number',0,T('التكاليف الثابتة','Fixed costs'))+input('cost','number',5,T('تكلفة المشارك','Per participant'))+input('count','number',100,T('عدد المشاركين','Participants'))+input('sponsor','number',100,T('قيمة باقة الرعاية','Sponsorship package'))+'</form><div id="result"></div>')
  case 'arena':return title+'<a class="button" rel="noopener noreferrer" target="_blank" href="/lab.html">JavaScript Lab ↗</a>'+arenaView()
@@ -205,7 +212,8 @@ function detail(id){
  if(r.kind==='campaign'){
  states=states.filter(s=>s!=='done')
  if(access('publish'))states.push('done')
- if(r.status==='done'&&access('campaign'))html+=btn('shareCampaign',T('مشاركة المنشور المعتمد','Share approved post'),id)
+ if(r.receipt){states=[];html+='<a class="button" target="_blank" rel="noopener noreferrer" href="'+h(r.receipt)+'">'+T('رابط المنشور','Post link')+' ↗</a> '+h(name(r.sharedBy))}
+ if(r.status==='done'&&access('campaign'))html+=btn('receipt',T('توثيق رابط النشر','Record post URL'),id)+btn('shareCampaign',T('مشاركة المنشور المعتمد','Share approved post'),id)
  }
  if(r.kind==='money'&&!access('moneyApprove'))states=states.filter(s=>!['done','rejected'].includes(s))
  html+='<div class="tools" style="margin-block:16px">'+states.filter(s=>s!==r.status).map(s=>btn('state',L(s),id+'|'+s,s==='done'||s==='published'?'primary':'')).join('')+'</div>'
@@ -274,6 +282,11 @@ document.addEventListener('click',async e=>{
  case 'quiz':quiz(+id);break
  case 'flows':preferences();break
  case 'runFlow':await save({action:'runFlow',id});break
+ case 'testPush':await api({action:'testPush'});toast(T('أُرسل طلب الاختبار','Test queued'));break
+ case 'receipt':{
+ const item=R.find(x=>x.id===id)
+ dialog(T('توثيق النشر اليدوي','Record manual publication'),input('link','url','','Instagram / LinkedIn',true),x=>save({...x,action:'receipt',id,rev:item.rev}))
+ break}
  case 'pushOn':case 'pushOff':await pushDevice(act==='pushOff');break
  case 'alerts':await toggleAlerts();break
  case 'bookDay':add('meeting');modal.querySelector('[name=date]').value=id+'T12:00';break
@@ -332,7 +345,7 @@ document.addEventListener('click',async e=>{
  case 'detail':detail(id);break
  case 'print':print();break
  case 'export':csv();break
- case 'preview':{let u=D.users.find(x=>x.id===id);dialog('Access Preview',card(head(u.name)+tag(u.role)+' · '+h(u.team)+'<p>'+T('صلاحيات إضافية','Additional rights')+'</p>'+u.rights.map(k=>tag(L(k))).join(' ')+'<p>'+T('عضوية CS','CS member')+' '+(u.member?'✓':'—')+'</p>'));break}
+ case 'preview':{let u=D.users.find(x=>x.id===id);const p=await api({action:'previewAccess',id});dialog('Access Preview',card(head(T('السجلات المتاحة','Visible records'),tag(p.active?T('نشط','Active'):T('مقيّد','Restricted')))+Object.entries(p.counts).map(([k,v])=>'<div class="line"><span class="grow">'+h(L(k))+'</span>'+tag(v)+'</div>').join(''))+card(head(u.name)+tag(u.role)+' · '+h(u.team)+'<p>'+T('صلاحيات إضافية','Additional rights')+'</p>'+u.rights.map(k=>tag(L(k))).join(' ')+'<p>'+T('عضوية CS','CS member')+' '+(u.member?'✓':'—')+'</p>'));break}
  case 'state':{const [key,status]=id.split('|');if(status==='published'&&!confirm(T('اعتماد النشر للجمهور المحدد؟','Publish to selected audience?')))return;await save({action:'state',id:key,status});break}
  case 'child':{let [parent,kind,value]=id.split('|');await save({action:'create',kind,parent,value,title:L(kind)});break}
  case 'remove':case 'lock':if(confirm(T('تأكيد الإجراء؟','Confirm action?')))await save({action:act,id});break

@@ -109,6 +109,22 @@ async function api(req,env,path){
  await db.batch([sql('INSERT INTO attachments VALUES(?,?,?,?,?,?)',id,parent.id,name,size,me.id,now),audit(version?'restore':'upload',parent.id)])
  return json({ok:true})
  }
+ if(input.action==='testPush'&&local&&env.notify){
+ const device=env.hasDevice?env.hasDevice(me.id,session):await sql("SELECT 1 AS ok FROM devices WHERE person=? AND session=?",me.id,session).first()
+ if(!device)return bad('فعّل التنبيهات على هذا الجهاز أولاً')
+ await env.notify(me.id)
+ return json({queued:true})
+ }
+ if(input.action==='previewAccess'&&admin){
+ const target=crew.find(x=>x.id===input.id)
+ if(!target)return bad()
+ const active=!!(target.active&&(!locked||target.id==='owner')&&(target.id==='owner'||eligible(target))&&(target.role!=='Member'||target.member))
+ const counts={}
+ for(const k of ['plan','file','course','task','project','event','partner','money']){
+ counts[k]=active?records.filter(r=>r.kind===k&&allowed(target,r,map)).length:0
+ }
+ return json({active,counts})
+ }
  if(input.action==='subscribe'){
  if(!local||!env.subscribe)return bad()
  try{await env.subscribe(me.id,session,input.sub,input.remove);return json({ok:true})}catch{return bad('Unsupported push service')}
@@ -320,6 +336,16 @@ async function api(req,env,path){
  const r=map.get(id)
  if(!r||r.kind==='rule'||id==='lock'||id==='policy'||!allowed(me,r,map)||children.includes(r.kind))return bad()
  const full=manager(me,r.kind,r.team),mine=r.owner===me.id
+ if(action==='receipt'&&r.kind==='campaign'&&full&&r.status==='done'){
+ const link=plain(input.link)
+ let u
+ try{u=new URL(link)}catch{return bad('راجع الرابط')}
+ if(u.protocol!=='https:'||u.username||u.password||!['www.linkedin.com','linkedin.com','instagram.com','www.instagram.com'].includes(u.hostname)||u.pathname.length<2)return bad('أدخل رابط منشور Instagram أو LinkedIn')
+ const before=JSON.parse(raw.find(x=>x.id===id).data)
+ before.receipt=u.href;before.sharedAt=now;before.sharedBy=me.id;before.status='closed'
+ const result=await db.batch([sql('UPDATE entries SET data=?,updated=? WHERE id=? AND updated=?',JSON.stringify(before),now,id,Number(input.rev)),audit('receipt',id)])
+ return result[0].meta.changes?json({ok:true}):bad('حدّث الصفحة')
+ }
  if(action==='cancelSeat'&&['event','meeting'].includes(r.kind)&&!['closed','live'].includes(r.status)){
  await sql("DELETE FROM entries WHERE id=? AND owner=?",'rsvp-'+id+'-'+me.id,me.id).run()
  return json({ok:true})
@@ -346,7 +372,7 @@ async function api(req,env,path){
  if(!full||['complaint','pulse','chat'].includes(r.kind)||id.startsWith('reward-'))return bad()
  const data=JSON.parse(raw.find(x=>x.id===id).data)
  for(const f of fields)if(!['status','parent','to','audience'].includes(f)&&typeof input[f]==='string')data[f]=plain(input[f])
- if(r.kind==='campaign')data.status='review'
+ if(r.kind==='campaign'){data.status='review';delete data.receipt;delete data.sharedAt;delete data.sharedBy}
  if(r.kind==='decision'&&records.some(x=>x.kind==='vote'&&x.parent===id))return bad('بدأ التصويت. أنشئ قراراً جديداً للتعديل.')
  if(!data.title||data.url&&!/^https:\/\//i.test(data.url))return bad('راجع العنوان والرابط')
  if(['event','course','post','announcement'].includes(r.kind))data.status='draft'
@@ -363,6 +389,7 @@ async function api(req,env,path){
  if(id.startsWith('reward-'))return bad()
  if(r.kind==='task'&&state==='done'&&records.some(x=>x.kind==='task'&&x.parent===id&&x.status!=='done'))return bad('أكمل المهام الفرعية أولاً')
  if(r.kind==='task'&&r.to===me.id&&state==='done'&&!admin)return bad()
+ if(r.kind==='campaign'&&r.receipt)return bad('عدّل الحملة لإنشاء نسخة جديدة')
  if(r.kind==='campaign'&&state==='done'&&!permit(me,'publish'))return bad()
  if(r.kind==='money'&&['done','rejected'].includes(state)&&!permit(me,'moneyApprove'))return bad()
  if(action!=='state'||!['open','progress','review','done','published','live','closed','rejected','draft'].includes(state))return bad()
