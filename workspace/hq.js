@@ -151,10 +151,10 @@ function screenHTML(){
  case 'passport':return title+qrLink({person:M.id})+'<div class="pass"><div class="eyebrow">IEEE CS IU · MEMBER</div><h1>'+h(M.name)+'</h1><b>'+h(M.id.slice(0,8).toUpperCase())+' · '+T('عضوية معتمدة محلياً','Chapter approved')+'</b></div><div class="tools"><a class="button primary" href="'+h(D.community)+'" rel="noreferrer" target="_blank">WhatsApp ↗</a>'+go('course')+go('event')+'</div>'
  case 'audit':return title+card(D.audit.map(x=>'<div class="line">'+h(name(x.actor))+' · '+h(L(x.action))+'<small>'+h(new Date(x.at).toLocaleString())+'</small></div>').join('')||empty())
  case 'security':return title+btn('mfa',T('التحقق بخطوتين','Two-step verification'))+card(head('Emergency Lockdown',btn('lock',D.locked?T('إلغاء القفل','Unlock'):T('تجميد الوصول','Lock'),'','danger'))+'<p>'+T('يمنع وصول باقي الحسابات لبيانات المنصة لحين رفع القفل.','Blocks workspace access for all other accounts until unlocked.')+'</p>'+go('audit'))
- case 'settings':return title+card(head(T('تنبيهات الجهاز أثناء فتح المنصة','Device alerts while workspace is open'),btn('alerts',localStorage.getItem(alertsKey())?'ON':'OFF')))+(admin?btn('policy',T('الغياب والامتحانات والنقاط','Attendance, exams & XP'),'','primary'):'')+card('<div class="tools">'+[['','Futuristic'],['light','Light'],['game','Gamified'],['pro','Professional']].map(([v,t])=>btn('theme',t,v)).join('')+'</div>'+input('intro','checkbox','yes',T('إيقاف الترحيب','Disable welcome')).replace('<input','<input '+(localStorage.skipHQ?'checked':''))+(D.local?btn('logout',T('خروج','Sign out'))+btn('revoke',T('تسجيل الخروج من جميع الأجهزة','Revoke all sessions'),M.id)+D.sessions.map(s=>'<p>'+h(s.agent)+' · '+h(new Date(s.created).toLocaleString())+'</p>').join(''):'<a class="button" href="/signout-with-chatgpt?return_to=/">Sign out</a>'))
+ case 'settings':return title+(D.pushKey&&D.local?card(head('Web Push',btn('pushOn',T('تفعيل على الجهاز','Enable'))+btn('pushOff',T('إلغاء','Disable')))):'')+card(head(T('تنبيهات الجهاز أثناء فتح المنصة','Device alerts while workspace is open'),btn('alerts',localStorage.getItem(alertsKey())?'ON':'OFF')))+(admin?btn('policy',T('الغياب والامتحانات والنقاط','Attendance, exams & XP'),'','primary'):'')+card('<div class="tools">'+[['','Futuristic'],['light','Light'],['game','Gamified'],['pro','Professional']].map(([v,t])=>btn('theme',t,v)).join('')+'</div>'+input('intro','checkbox','yes',T('إيقاف الترحيب','Disable welcome')).replace('<input','<input '+(localStorage.skipHQ?'checked':''))+(D.local?btn('logout',T('خروج','Sign out'))+btn('revoke',T('تسجيل الخروج من جميع الأجهزة','Revoke all sessions'),M.id)+D.sessions.map(s=>'<p>'+h(s.agent)+' · '+h(new Date(s.created).toLocaleString())+'</p>').join(''):'<a class="button" href="/signout-with-chatgpt?return_to=/">Sign out</a>'))
  case 'inbox':return title+btn('refresh',T('تحديث','Refresh'))+card(list(R.filter(r=>r.to===M.id||r.kind==='announcement'&&r.status==='published'||r.kind==='reply'&&R.find(p=>p.id===r.parent)?.owner===M.id).slice(0,60)))
  case 'sim':return title+card('<form id="sim">'+input('fund','number',0,T('التمويل المتاح','Funding'))+input('fixed','number',0,T('التكاليف الثابتة','Fixed costs'))+input('cost','number',5,T('تكلفة المشارك','Per participant'))+input('count','number',100,T('عدد المشاركين','Participants'))+input('sponsor','number',100,T('قيمة باقة الرعاية','Sponsorship package'))+'</form><div id="result"></div>')
- case 'arena':return title+arenaView()
+ case 'arena':return title+'<a class="button" rel="noopener noreferrer" target="_blank" href="/lab.html">JavaScript Lab ↗</a>'+arenaView()
  default:return collection(page)
  }
 }
@@ -274,6 +274,7 @@ document.addEventListener('click',async e=>{
  case 'quiz':quiz(+id);break
  case 'flows':preferences();break
  case 'runFlow':await save({action:'runFlow',id});break
+ case 'pushOn':case 'pushOff':await pushDevice(act==='pushOff');break
  case 'alerts':await toggleAlerts();break
  case 'bookDay':add('meeting');modal.querySelector('[name=date]').value=id+'T12:00';break
  case 'subtask':{const r=R.find(a=>a.id===id);add('task');const parent=modal.querySelector('[name=parent]');parent.add(new Option(r.title,id,true,true));if(modal.querySelector('[name=team]'))modal.querySelector('[name=team]').value=r.team;break}
@@ -299,6 +300,7 @@ document.addEventListener('click',async e=>{
  case 'revoke':if(confirm(T('إلغاء الجلسات والدعوات؟','Revoke sessions and invites?')))await save({action:'revoke',id});break
  case 'copyInvite':$('#inviteURL').select();await navigator.clipboard.writeText($('#inviteURL').value);toast(T('تم النسخ','Copied'));break
  case 'mfa':mfaForm();break
+ case 'offlineDraft':draftLocal();break
  case 'chairLocal':localChair();break
  case 'agenda':{
  if(!admin)break
@@ -437,7 +439,7 @@ function loginScreen(){
  const code=new URLSearchParams(location.hash.slice(1)).get('activate')||''
  document.body.className=''
  M=null;R=[];D=null;modal.close()
- root.innerHTML='<div class="login"><div class="card"><div class="logo"><img src="/brand/cs-iu-icon-512.png"><strong>IEEE CS IU</strong>'+btn('lang',ar?'EN':'عربي')+'</div><div class="eyebrow">Isra University · Workspace</div><h1>'+ (code?T('فعّل حسابك','Activate your account'):T('أهلاً بعودتك','Welcome back'))+'</h1><p class="muted">'+(code?T('استخدم الإيميل المسجّل لدى الفرع وأنشئ كلمة مرور خاصة بك.','Use your invited email and choose a new password.'):T('بوابة المتطوعين وأعضاء جمعية الحاسوب','Volunteer and CS member portal'))+'</p><form id="auth">'+input('email','email','',L('email'),true).replace('<input','<input autocomplete="username"')+input('password','password','',T('كلمة المرور','Password'),true).replace('<input','<input minlength="12" autocomplete="'+(code?'new-password':'current-password')+'"')+(code?'<small>'+T('12 حرف على الأقل، بحد أقصى 72 بايت.','At least 12 characters, up to 72 bytes.')+'</small>'+input('again','password','',T('تأكيد كلمة المرور','Repeat password'),true)+'<label><input type="checkbox" name="mfa"> '+T('تفعيل التحقق بخطوتين بتطبيق المصادقة','Use an authenticator app')+'</label>':'')+'<div id="second"></div><div id="loginMsg" role="alert"></div><button class="primary">'+(code?T('تفعيل الحساب','Activate'):T('تسجيل الدخول','Sign in'))+' ↗</button></form><p class="muted">'+T('أول مرة أو نسيت كلمة المرور؟ اطلب رابط تفعيل خاص من مسؤول الفرع.','First visit or forgotten password? Request a private activation link from your chapter administrator.')+'</p><div class="head" style="margin-top:20px"><a href="/'+lang+'/">'+T('الموقع الرسمي','Website')+'</a><a class="muted" href="/signin-with-chatgpt?return_to=/hq/">'+T('دخول مالك الموقع','Site owner')+'</a></div></div><div class="visual"><canvas></canvas></div></div>'
+ root.innerHTML='<div class="login"><div class="card"><div class="logo"><img src="/brand/cs-iu-icon-512.png"><strong>IEEE CS IU</strong>'+btn('lang',ar?'EN':'عربي')+'</div><div class="eyebrow">Isra University · Workspace</div><h1>'+ (code?T('فعّل حسابك','Activate your account'):T('أهلاً بعودتك','Welcome back'))+'</h1><p class="muted">'+(code?T('استخدم الإيميل المسجّل لدى الفرع وأنشئ كلمة مرور خاصة بك.','Use your invited email and choose a new password.'):T('بوابة المتطوعين وأعضاء جمعية الحاسوب','Volunteer and CS member portal'))+'</p><form id="auth">'+input('email','email','',L('email'),true).replace('<input','<input autocomplete="username"')+input('password','password','',T('كلمة المرور','Password'),true).replace('<input','<input minlength="12" autocomplete="'+(code?'new-password':'current-password')+'"')+(code?'<small>'+T('12 حرف على الأقل، بحد أقصى 72 بايت.','At least 12 characters, up to 72 bytes.')+'</small>'+input('again','password','',T('تأكيد كلمة المرور','Repeat password'),true)+'<label><input type="checkbox" name="mfa"> '+T('تفعيل التحقق بخطوتين بتطبيق المصادقة','Use an authenticator app')+'</label>':'')+'<div id="second"></div><div id="loginMsg" role="alert"></div><button class="primary">'+(code?T('تفعيل الحساب','Activate'):T('تسجيل الدخول','Sign in'))+' ↗</button></form><p class="muted">'+T('أول مرة أو نسيت كلمة المرور؟ اطلب رابط تفعيل خاص من مسؤول الفرع.','First visit or forgotten password? Request a private activation link from your chapter administrator.')+'</p><div class="head" style="margin-top:20px"><a href="/'+lang+'/">'+T('الموقع الرسمي','Website')+'</a></div></div><div class="visual"><canvas></canvas></div></div>'
  orbit($('.visual canvas'))
  let seed=''
  $('#auth').onsubmit=async e=>{
@@ -521,7 +523,7 @@ function calendarHQ(){
  return html+'</div>'
 }
 function connections(){
- return head(L('connectHQ'))+card(head('Chair Copilot',tag(T('محلي','Local')))+btn('chairLocal',T('تحليل المهام وتجهيز الاجتماع','Analyse tasks and draft agenda'),'','primary'))+'<div class="grid">'+card(head('Chair AI Copilot',tag(D.integrations.ai?'ON':'OFF'))+(D.integrations.ai?btn('ai',T('مسودة جديدة','New draft')):T('المساعد المحلي متاح مجاناً أعلاه','Use local analysis above for free')))+card(head('Resend',tag(D.integrations.mail?'ON':'OFF'))+(D.integrations.mail?T('من بطاقة العضو','From member card'):T('افتح مسودة البريد من رابط التفعيل داخل بطاقة العضو','Open a draft from the activation link in a member card')))+card(head(T('تقويم الهاتف','Device calendar'))+T('من تفاصيل الاجتماع أو الفعالية اختر إضافة للتقويم.','Choose Add to calendar on any meeting or event.'))+'</div>'
+ return head(L('connectHQ'))+btn('offlineDraft',T('محرّر المسودات المحلي','On-device drafts'))+card(head('Chair Copilot',tag(T('محلي','Local')))+btn('chairLocal',T('تحليل المهام وتجهيز الاجتماع','Analyse tasks and draft agenda'),'','primary'))+'<div class="grid">'+card(head('Chair AI Copilot',tag(D.integrations.ai?'ON':'OFF'))+(D.integrations.ai?btn('ai',T('مسودة جديدة','New draft')):T('المساعد المحلي متاح مجاناً أعلاه','Use local analysis above for free')))+card(head('Resend',tag(D.integrations.mail?'ON':'OFF'))+(D.integrations.mail?T('من بطاقة العضو','From member card'):T('افتح مسودة البريد من رابط التفعيل داخل بطاقة العضو','Open a draft from the activation link in a member card')))+card(head(T('تقويم الهاتف','Device calendar'))+T('من تفاصيل الاجتماع أو الفعالية اختر إضافة للتقويم.','Choose Add to calendar on any meeting or event.'))+'</div>'
 }
 function assistantDialog(){
  dialog('Chair AI Copilot','<p>'+T('سيرسل النص المكتوب فقط لخدمة OpenAI. لا تدخل بيانات شخصية أو سرية.','Only your text is sent to OpenAI. Omit sensitive data.')+'</p><textarea name="prompt" required maxlength="3000"></textarea><p id="answer" style="white-space:pre-wrap"></p>',async x=>{const r=await api({action:'copilot',prompt:x.prompt});$('#answer').textContent=r.text})
@@ -675,4 +677,36 @@ function localChair(){
  if(conflicts.length)body+=head(T('راجع توزيع الساعات المفتوحة مقابل التفرغ المسجل','Compare outstanding work with reported availability'))+conflicts.map(({u,hours,free})=>'<p>'+h(u.name)+' · '+hours+' / '+free+' h</p>').join('')
  draft.push(T('الاتفاق على المسؤول والموعد لكل قرار','Assign an owner and deadline to each decision'))
  dialog('Chair Copilot',body+'<textarea id="agendaDraft" rows="8">'+h(draft.join('\n'))+'</textarea>'+btn('agenda',T('تجهيز اجتماع من المسودة','Prepare meeting from draft')))
+}
+async function pushDevice(remove){
+ if(!('PushManager' in window)||!navigator.serviceWorker||!window.isSecureContext)throw Error(T('يلزم متصفح يدعم التنبيهات واتصال آمن','Use a secure browser supporting push'))
+ if(!remove&&await Notification.requestPermission()!=='granted')return toast(T('لم تمنح إذن التنبيهات','Permission required'))
+ const reg=await navigator.serviceWorker.ready
+ let sub=await reg.pushManager.getSubscription()
+ if(!sub&&!remove){
+ const key=D.pushKey.replaceAll('-','+').replaceAll('_','/')
+ sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(atob(key),x=>x.charCodeAt(0))})
+ }
+ if(sub){
+ await api({action:'subscribe',sub:sub.toJSON(),remove})
+ if(remove)await sub.unsubscribe()
+ }
+ toast(remove?T('توقفت التنبيهات','Disabled'):T('مفعلة حتى انتهاء الجلسة','Enabled for this session'))
+}
+function draftLocal(){
+ dialog(T('مسودة داخل الجهاز','On-device draft'),select('format',[['event',L('event')],['meeting',L('meeting')],['task',L('task')]],'event',T('النوع','Type'))+input('subject','text','',L('title'),true)+input('when','text','',T('الموعد والمكان','When and where'))+'<textarea name="notes" placeholder="Details"></textarea><label><input type="checkbox" name="model"> '+T('استخدم نموذج المتصفح إن كان مثبتاً','Use installed browser model if available')+'</label><textarea id="outputDraft" rows="8"></textarea>',async x=>{
+ const output=$('#outputDraft')
+ const intro=x.format==='meeting'?T('فريقنا العزيز، موعد اجتماعنا القادم','Our next team meeting'):x.format==='task'?T('تذكير بالتسليم','Task reminder'):T('ندعوكم للمشاركة في','Join us for')
+ output.value=[intro,x.subject,x.when,x.notes,'IEEE Computer Society · Isra University'].filter(Boolean).join('\n')
+ if(!x.model)return
+ let session
+ try{
+ if(!window.LanguageModel||await window.LanguageModel.availability()!=='available')throw Error()
+ session=await window.LanguageModel.create()
+ const answer=await session.prompt('Rewrite this announcement in the same language. Keep all facts unchanged. Return only the draft.\n'+output.value)
+ if(answer&&output.isConnected)output.value=answer
+ }catch{toast(T('النموذج المحلي غير متاح. جهزنا قالباً قابلاً للتعديل.','Local model unavailable. Editable template ready.'))}
+ finally{session?.destroy()}
+ })
+ modal.querySelector('form button[type=submit],form button:not([type])').textContent=T('إنشاء مسودة','Draft')
 }

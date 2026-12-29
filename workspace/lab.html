@@ -1,0 +1,21 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CS IU · JavaScript Lab</title>
+<style>body{margin:5%;background:#081a2b;color:white;font:17px system-ui}textarea,pre{background:#02111d;border:1px solid #34758c;border-radius:14px;color:#79f3dd;width:100%;padding:18px;box-sizing:border-box;font:16px/1.6 monospace;direction:ltr;white-space:pre-wrap;overflow-wrap:anywhere}button{background:#ffc04c;color:#06162a;border:0;border-radius:12px;padding:12px 24px;font:bold 16px system-ui;cursor:pointer}</style>
+<h1>JavaScript Lab</h1><p>جرّب كودك محلياً. استخدم console.log لطباعة النتائج. حد التشغيل ثانيتان.</p>
+<textarea rows="12" spellcheck="false">const scores = [4, 5, 8, 12]
+const doubled = scores.map(x => x * 2)
+console.log(doubled)
+console.log(doubled.reduce((a,b) => a+b,0))</textarea>
+<button>تشغيل ▶</button><pre aria-live="polite">Ready</pre>
+<script>
+const out=document.querySelector('pre'),run=document.querySelector('button')
+run.onclick=()=>{
+ const code=document.querySelector('textarea').value
+ const url=URL.createObjectURL(new Blob(['let lines=0;console.log=(...args)=>{if(++lines<100)postMessage({line:args.map(String).join(" ").slice(0,1000)})};\n'+code+'\n;postMessage({done:true})'],{type:'text/javascript'}))
+ const job=new Worker(url)
+ URL.revokeObjectURL(url);out.textContent='';run.disabled=true
+ const finish=msg=>{job.terminate();clearTimeout(timer);run.disabled=false;out.textContent+=msg}
+ const timer=setTimeout(()=>finish('Time limit'),2000)
+ job.onmessage=e=>{if(e.data?.done)finish('✓');else if(typeof e.data?.line==='string'&&out.textContent.length<100000)out.textContent+=e.data.line.slice(0,1000)+'\n'}
+ job.onerror=e=>finish(e.message||'Error')
+}
+</script></html>

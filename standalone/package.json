@@ -1,0 +1,11 @@
+{
+  "name": "iu-standalone",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "cd .. && node build-hq.mjs && node standalone/server.mjs"
+  },
+  "dependencies": {
+    "web-push": "^4.0.0"
+  }
+}

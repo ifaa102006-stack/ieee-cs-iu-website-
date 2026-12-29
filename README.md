@@ -15,3 +15,12 @@ For a local owner preview only, run node local-hq.mjs and open http://127.0.0.1:
 After changing the public site, run npm ci and npm run build before rebuilding the Worker. Configure the target project in .openai/hosting.json locally. Bind DB and BUCKET and apply the SQL migrations in order. Configure OWNER_EMAIL_SHA256 (lowercase hex SHA-256 of the trimmed lowercase owner email) and CS_COMMUNITY_URL privately on the server. Use only a trusted hosting gateway that sets authenticated identity headers and strips client-supplied identity headers. Optional external integrations are disabled without their secrets.
 
 This snapshot excludes live database contents, account credentials and private uploads. The pre-existing source zip on main predates the workspace. Use the unpacked source files here.
+
+## Independent edition
+Windows with Node 24+ and npm: run ./start-iu.ps1 from PowerShell. Enter the owner email once. Open the private activation URL in %LOCALAPPDATA%/IEEE-CS-IU/owner-link.txt within 24 hours. The server removes this file after activation. Reuse the same data folder on restart. Never upload the folder. The local server uses http://localhost:4174/hq/ and terminates when the terminal closes. No mock owner, ChatGPT account or external model key is required.
+
+Other systems: npm ci --prefix standalone --ignore-scripts, node build-hq.mjs, then launch node standalone/server.mjs with OWNER_EMAIL and an absolute persistent DATA_DIR. Set PUBLIC_ORIGIN to the exact public HTTPS origin before initial startup when using a reverse proxy. Forward the original Host and Origin to the loopback listener. Use one server instance with persistent SQLite storage. The server ignores incoming identity headers. Use standalone/server.mjs for this edition, never local-hq.mjs. Run node test-hq.mjs and node standalone/test.mjs from the repository root.
+
+Optional PUSH_CONTACT (mailto: address) enables push setup. A user can enable device push for the current signed-in session. Task assignments, task state changes and direct messages trigger generic notifications. Endpoints are limited to FCM, Mozilla and Apple. Configure CS_COMMUNITY_URL privately for the CS member link. Campaign sharing is manual. The on-device draft editor uses an installed browser model when available or fills an editable template.
+
+A new installation starts empty. Existing hosted accounts, private uploads and tasks are not included. Back up and securely migrate the hosted database and attachments before switching users. Hosting and a public URL are not provided by this branch.

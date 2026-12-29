@@ -109,6 +109,10 @@ async function api(req,env,path){
  await db.batch([sql('INSERT INTO attachments VALUES(?,?,?,?,?,?)',id,parent.id,name,size,me.id,now),audit(version?'restore':'upload',parent.id)])
  return json({ok:true})
  }
+ if(input.action==='subscribe'){
+ if(!local||!env.subscribe)return bad()
+ try{env.subscribe(me.id,session,input.sub,input.remove);return json({ok:true})}catch{return bad('Unsupported push service')}
+ }
  if(input.action==='verify'){
  if(!volunteer(me)||!core(me)&&!permit(me,'verify')&&!lead(me,me.team))return bad()
  const person=crew.find(u=>u.id===input.person&&u.active)
@@ -173,7 +177,7 @@ async function api(req,env,path){
  const siteCopy=permit(me,'post')||permit(me,'publish')?Object.fromEntries((await all("SELECT name,data FROM flags WHERE name LIKE 'live:%' OR name LIKE 'draft:%' OR name LIKE 'prior:%'")).map(x=>[x.name,JSON.parse(x.data)])):{}
  const weights=JSON.parse((await sql("SELECT data FROM flags WHERE name='weights'").first())?.data||'[30,25,15,10,10,10]')
  const integrations=admin?{ai:!!(env.OPENAI_API_KEY&&env.OPENAI_MODEL),mail:!!(env.RESEND_API_KEY&&env.MAIL_FROM)}:{}
- return json({me,portfolios,requirements:admin?requirements:[],arena,flows:admin?flows:null,users,weights,siteCopy,integrations,attachments,progress,sessions,mfa,local,records:view,locked,roles,exam:!!exam,policy:{end:policy.end,team:policy.team,limit:policy.value,bonus:policy.amount},community:me.member?(env.CS_COMMUNITY_URL||null):null,pulse:core(me)&&pulse.length>=5?{count:pulse.length,avg:(pulse.reduce((a,r)=>a+Number(r.value),0)/pulse.length).toFixed(1)}:null,audit:admin?await all('SELECT * FROM audit ORDER BY id DESC LIMIT 100'):[]})
+ return json({me,pushKey:env.pushKey||null,portfolios,requirements:admin?requirements:[],arena,flows:admin?flows:null,users,weights,siteCopy,integrations,attachments,progress,sessions,mfa,local,records:view,locked,roles,exam:!!exam,policy:{end:policy.end,team:policy.team,limit:policy.value,bonus:policy.amount},community:me.member?(env.CS_COMMUNITY_URL||null):null,pulse:core(me)&&pulse.length>=5?{count:pulse.length,avg:(pulse.reduce((a,r)=>a+Number(r.value),0)/pulse.length).toFixed(1)}:null,audit:admin?await all('SELECT * FROM audit ORDER BY id DESC LIMIT 100'):[]})
  }
  if(req.method!=='POST')return bad()
  const id=plain(input.id),action=input.action
@@ -310,6 +314,7 @@ async function api(req,env,path){
  const silent=['complaint','pulse'].includes(k)
  const insert=sql('INSERT OR IGNORE INTO entries VALUES(?,?,?,?,?,?,?)',key,k,silent?'':me.id,k==='complaint'?'core':t,JSON.stringify(d),now,now)
  const res=await db.batch(silent||k==='vote'?[insert]:[insert,audit(k,key)])
+ if(res[0].meta.changes&&['task','chat'].includes(k)&&d.to&&d.to!==me.id)await env.notify?.(d.to)
  return res[0].meta.changes?json({ok:true}):bad('سبق تسجيل مشاركتك')
  }
  const r=map.get(id)
@@ -381,11 +386,17 @@ async function api(req,env,path){
  }else if(state!=='done')ops.push(sql('DELETE FROM entries WHERE id=?','reward-'+id))
  }
  await db.batch(ops)
+ if(r.kind==="task"&&r.to&&r.to!==me.id)await env.notify?.(r.to)
  return json({ok:true})
 }
 export default {async fetch(req,env){
  try{
  let path=decodeURIComponent(new URL(req.url).pathname)
+ if(path==='/lab.html'){
+ const account=await api(new Request(new URL('/api/hq',req.url),{headers:req.headers}),env,'/api/hq')
+ const data=await account.json()
+ if(!data.me||!volunteer(data.me)||data.exam||data.me.noAcademy)return json({},403)
+ }
  if(path.startsWith('/api/'))return ['/api/hq','/api/public','/api/attachment','/api/site-copy'].includes(path)?await api(req,env,path):json({},404)
  if(path==='/hq'||path==='/hq/')path='/hq.html'
  if(path.endsWith('/'))path+='index.html'
@@ -394,6 +405,6 @@ export default {async fetch(req,env){
  const type=({html:'text/html;charset=utf-8',css:'text/css',js:'text/javascript',png:'image/png',woff2:'font/woff2',svg:'image/svg+xml',webmanifest:'application/manifest+json',jpeg:'image/jpeg',jpg:'image/jpeg',webp:'image/webp',json:'application/json'})[path.split('.').pop()]||'text/plain;charset=utf-8'
  const bytes=Uint8Array.from(atob(assets[path]),c=>c.charCodeAt(0))
  const body=new Response(bytes).body.pipeThrough(new DecompressionStream('gzip'))
- return new Response(body,{headers:{'Content-Type':type,'X-Content-Type-Options':'nosniff','Cache-Control':path.includes('/_next/')?'public,max-age=86400':'no-cache','Referrer-Policy':'no-referrer',...(path==='/hq.html'?{'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'; img-src 'self' data:"}:{})}})
+ return new Response(body,{headers:{'Content-Type':type,'X-Content-Type-Options':'nosniff','Cache-Control':path.includes('/_next/')?'public,max-age=86400':'no-cache','Referrer-Policy':'no-referrer',...(path==='/lab.html'?{'Content-Security-Policy':"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; frame-ancestors 'none'",'Cache-Control':'private, no-store'}:{}),...(path==='/hq.html'?{'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'; img-src 'self' data:"}:{})}})
  }catch(e){return json({error:'تعذّر إتمام العملية. أعد المحاولة.'},500)}
 }}

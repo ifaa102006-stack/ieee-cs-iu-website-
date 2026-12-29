@@ -36,3 +36,7 @@ next-env.d.ts
 *.sqlite3
 *.db
 .wrangler/
+
+/standalone/private/
+*.sqlite-*
+node_modules/
