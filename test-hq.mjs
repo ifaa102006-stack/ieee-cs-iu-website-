@@ -260,3 +260,41 @@ for(let i=0;i<8;i++)assert.equal((await call('owner',{action:'aiDraft',prompt:'D
 await call('owner',{action:'aiDraft',prompt:'Draft text',consent:true},429)
 assert.equal(modelCalls,8)
 console.log('PASS: AI permission, explicit consent, output and hard daily quota')
+
+// Visual builder drafts, approvers, concurrency, sanitization and rollback.
+const design=async(who,p,data,status=200)=>{
+ const url='https://site.test/api/builder?path='+encodeURIComponent(p)
+ const r=await worker.fetch(new Request(url,{headers:{'oai-authenticated-user-id':who,'oai-authenticated-user-email':who+'@test.org',origin:'https://site.test','Content-Type':'application/json'},method:data?'POST':'GET',body:data?JSON.stringify(data):undefined}),env)
+ const j=await r.json();assert.equal(r.status,status,JSON.stringify(j).slice(0,100));return j
+}
+const publicDesign=async p=>(await (await worker.fetch(new Request('https://site.test/api/site-design?path='+encodeURIComponent(p)),env)).json())
+const designPage='/ar/about/'
+assert.ok((await design('owner',designPage)).pages.includes('/en/events/it-clash/'))
+assert.equal((await design('owner',designPage)).pages.length,30)
+await design('a',designPage,null,403)
+assert.deepEqual((await publicDesign(designPage)).page,{})
+const conf={edits:{'node:0':{text:'New chapter heading',color:'#bbaa00',href:'/ar/'}},theme:{accent:'#ff9900'},sections:{'section:0':true},order:['section:1','section:0'],blocks:[{type:'cta',title:'Join',text:'Learn more',href:'/ar/join/',label:'Join'}],meta:{title:'New title'}}
+const firstDraft=await design('owner',designPage,{action:'save',rev:'',config:conf})
+assert.deepEqual((await publicDesign(designPage)).page,{})
+await design('owner',designPage,{action:'save',rev:'',config:conf},409)
+await design('owner',designPage,{action:'save',rev:firstDraft.draft.rev,config:{edits:{'node:0':{href:'javascript:alert(1)'}}}},400)
+await design('owner',designPage,{action:'save',rev:firstDraft.draft.rev,config:{theme:{accent:'red;display:none'}}},400)
+db.prepare("UPDATE crew SET profile=json_set(profile,'$.rights',json(?)) WHERE id=?").run(JSON.stringify(['post']),'d')
+db.prepare("UPDATE crew SET profile=json_set(profile,'$.rights',json(?)) WHERE id=?").run(JSON.stringify(['publish']),'b')
+await design('d',designPage,{action:'publish',rev:firstDraft.draft.rev},403)
+await design('b',designPage,{action:'save',rev:firstDraft.draft.rev,config:conf},403)
+await design('b',designPage,{action:'publish',rev:firstDraft.draft.rev})
+assert.equal((await publicDesign(designPage)).page.edits['node:0'].text,'New chapter heading')
+const nextDraft=await design('d',designPage,{action:'save',rev:firstDraft.draft.rev,config:{edits:{'node:0':{text:'Second version'}}}})
+assert.equal((await publicDesign(designPage)).page.edits['node:0'].text,'New chapter heading')
+await design('b',designPage,{action:'publish',rev:nextDraft.draft.rev})
+const rollback=await design('owner',designPage,{action:'restore',rev:nextDraft.draft.rev})
+assert.equal(rollback.draft.config.edits['node:0'].text,'New chapter heading')
+await design('b',designPage,{action:'publish',rev:rollback.draft.rev})
+assert.equal((await publicDesign(designPage)).page.edits['node:0'].text,'New chapter heading')
+const globalDraft=await design('owner','global',{action:'save',rev:'',config:{theme:{motion:'off',accent:'#123456'}}})
+await design('owner','global',{action:'publish',rev:globalDraft.draft.rev})
+assert.equal((await publicDesign('/en/team/')).global.theme.accent,'#123456')
+await design('owner','/hq/',null,400)
+assert.equal((await worker.fetch(new Request('https://site.test/builder.html'),env)).status,403)
+console.log('PASS: 30 visual pages, draft isolation, edit/publish roles, revision conflict, URL safety, theme and rollback')

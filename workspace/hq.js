@@ -121,7 +121,7 @@ function collection(k){
  if(['meeting','event','task','campaign','plan'].includes(k))extra+=btn('view',T('خط زمني','Timeline'),'time')
  if(k==='money')extra+=go('sim')
  if(k==='campaign')a.sort((x,y)=>(x.date||'9999').localeCompare(y.date||'9999'))
- if(k==='post')extra+=btn('editor','العربية','ar')+btn('editor','English','en')
+ if(k==='post')extra+='<a class="button primary" href="/builder.html?lang='+lang+'">Visual Website Builder</a>'+btn('editor','العربية','ar')+btn('editor','English','en')
  if(k==='score')extra+=btn('rate',T('تقييم شهري','Monthly review'))+(admin?btn('weights',T('الأوزان','Weights')):'')
  if(k==='complaint')extra=''
  let html='<div class="head"><h1>'+L(k)+'</h1><div class="tools">'+extra+(create(k)?btn('add',icon('plus')+L('add'),k,'primary'):'')+'</div></div>'

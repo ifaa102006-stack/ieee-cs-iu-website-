@@ -14,7 +14,7 @@ function mount(){
  toggle.onclick=()=>{let open=panel.classList.toggle('showlab');toggle.setAttribute('aria-expanded',String(open));if(open)panel.scrollIntoView({behavior:motion.matches?'instant':'smooth',block:'center'})}
  if(location.hash==='#lab')toggle.click()
  const c=box.firstChild,g=c.getContext('2d'),{sin,cos,PI,hypot}=Math,T=2*PI
- let tx=0,ty=0,x=0,y=0,t=0,last=0,frame,visible=false,paused=motion.matches,phase=0,goal=0
+ let tx=0,ty=0,x=0,y=0,t=0,last=0,frame,visible=false,paused=motion.matches||window.iuVisualMotion==='off',phase=0,goal=0
  c.onpointermove=e=>{let r=c.getBoundingClientRect();tx=((e.clientX-r.left)/r.width-.5)*1.65;ty=((e.clientY-r.top)/r.height-.5)*1.3;if(!paused)start()}
  c.onpointerleave=()=>{tx=ty=0}
  function label(el,s){el.title=s;el.setAttribute('aria-label',s)}
@@ -23,8 +23,8 @@ function mount(){
  controls()
  next.onclick=()=>{goal+=PI;if(paused){phase=goal;draw()}else start()}
  pause.onclick=()=>{paused=!paused;controls();if(!paused)start()}
- const change=()=>{paused=motion.matches;controls();if(!paused)start()}
- motion.addEventListener('change',change)
+ const change=()=>{paused=motion.matches||window.iuVisualMotion==='off';controls();if(!paused)start()}
+ motion.addEventListener('change',change);addEventListener('iu-visual-motion',change)
  function draw(){
  let w=Math.round(c.clientWidth*Math.min(1.7,devicePixelRatio));if(!w)return
  if(c.width!==w){c.width=w;c.height=Math.round(w/1.1)}
@@ -79,7 +79,7 @@ function mount(){
  requestAnimationFrame(function count(now){let p=Math.min(1,(now-then)/1050);node.textContent=p===1?val:Math.round(num*(1-(1-p)**3));if(p<1)requestAnimationFrame(count)})
  }))
  stats.forEach(s=>counts.observe(s))
- stop=()=>{observer.disconnect();resize.disconnect();counts.disconnect();cancelAnimationFrame(frame);motion.removeEventListener('change',change)}
+ stop=()=>{observer.disconnect();resize.disconnect();counts.disconnect();cancelAnimationFrame(frame);motion.removeEventListener('change',change);removeEventListener('iu-visual-motion',change)}
 }
 window.addEventListener('load',()=>{mount();new MutationObserver(()=>{if(!$('#orb')){stop();mount()}}).observe(document.body,{childList:true,subtree:true})})
 document.addEventListener('click',e=>{
@@ -147,7 +147,7 @@ function render(){
  }
  }
 }
-function request(){if(!pending){pending=true;requestAnimationFrame(render)}}
+function request(){if(window.iuVisualMotion==='off')return;if(!pending){pending=true;requestAnimationFrame(render)}}
 addEventListener('scroll',request,{passive:true})
 addEventListener('resize',request)
 reduced.addEventListener('change',request)

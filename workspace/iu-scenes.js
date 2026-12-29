@@ -17,7 +17,7 @@ addEventListener('load',()=>setTimeout(()=>{window.iuReady=true;window.dispatchE
  let i=0
  for(const e of entries)if(e.isIntersecting){
  observer.unobserve(e.target)
- if(!reduce.matches)e.target.animate([{opacity:.18,translate:'0 24px',clipPath:'inset(0 0 12% 0 round 14px)'},{opacity:1,translate:'0 0',clipPath:'inset(0 round 0px)'}],{duration:590,delay:Math.min(i++*52,210),easing:'cubic-bezier(.16,1,.3,1)',fill:'backwards'})
+ if(!reduce.matches&&window.iuVisualMotion!=='off')e.target.animate([{opacity:.18,translate:'0 24px',clipPath:'inset(0 0 12% 0 round 14px)'},{opacity:1,translate:'0 0',clipPath:'inset(0 round 0px)'}],{duration:590,delay:Math.min(i++*52,210),easing:'cubic-bezier(.16,1,.3,1)',fill:'backwards'})
  }
  },{rootMargin:'0px 0px -3% 0px'})
  function watch(){
@@ -31,6 +31,6 @@ addEventListener('load',()=>setTimeout(()=>{window.iuReady=true;window.dispatchE
  watch()
  document.addEventListener('pointerover',e=>{
  const n=e.target.closest('.card,main article')
- if(n&&e.pointerType==='mouse'&&!n.contains(e.relatedTarget)&&!reduce.matches)n.animate([{translate:'0 0'},{translate:'0 -4px'},{translate:'0 0'}],{duration:440,easing:'ease-out'})
+ if(n&&e.pointerType==='mouse'&&!n.contains(e.relatedTarget)&&!reduce.matches&&window.iuVisualMotion!=='off')n.animate([{translate:'0 0'},{translate:'0 -4px'},{translate:'0 0'}],{duration:440,easing:'ease-out'})
  })
 })()

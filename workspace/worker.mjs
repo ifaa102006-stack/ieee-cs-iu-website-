@@ -47,6 +47,7 @@ function manager(u,k,t){
 }
 async function api(req,env,path){
  const db=env.DB,sql=(q,...a)=>db.prepare(q).bind(...a),all=async(q,...a)=>(await sql(q,...a).all()).results
+ if(path==='/api/site-design')return designPublic(sql,req)
  if(path==='/api/site-copy'){
  const code=new URL(req.url).searchParams.get('locale')==='en'?'en':'ar'
  return json(JSON.parse((await sql('SELECT data FROM flags WHERE name=?','live:'+code).first())?.data||'{}'))
@@ -77,6 +78,7 @@ async function api(req,env,path){
  const locked=map.has('lock')
  if(locked&&!admin)return json({locked:true})
  const audit=(a,id)=>sql('INSERT INTO audit(actor,action,subject,at) VALUES(?,?,?,?)',me.id,a,id,now)
+ if(path==='/api/builder')return designAdmin(sql,db,req,input,me,audit)
  const notificationDefaults={tasks:true,messages:true,announcements:true}
  const notificationPrefs=async person=>({...notificationDefaults,...JSON.parse((await sql('SELECT data FROM flags WHERE name=?','notify:'+person).first())?.data||'{}')})
  const notify=async(person,category)=>{
@@ -460,12 +462,16 @@ async function dailyReminders(env,now=Date.now(),manual=false){
 export default {async scheduled(controller,env){const result=await dailyReminders(env,controller.scheduledTime);await env.DB.prepare('INSERT OR REPLACE INTO flags VALUES(?,?)').bind('automation:last',JSON.stringify({at:controller.scheduledTime,created:result.created})).run()},async fetch(req,env){
  try{
  let path=decodeURIComponent(new URL(req.url).pathname)
+ if(path==='/builder.html'){
+ const access=await api(new Request(new URL('/api/builder',req.url),{headers:req.headers}),env,'/api/builder')
+ const check=await access.json();if(!access.ok||!check.edit&&!check.publish)return new Response('Sign in to the workspace first',{status:403})
+ }
  if(path==='/lab.html'){
  const account=await api(new Request(new URL('/api/hq',req.url),{headers:req.headers}),env,'/api/hq')
  const data=await account.json()
  if(!data.me||!volunteer(data.me)||data.exam||data.me.noAcademy)return json({},403)
  }
- if(path.startsWith('/api/'))return ['/api/hq','/api/public','/api/attachment','/api/site-copy'].includes(path)?await api(req,env,path):json({},404)
+ if(path.startsWith('/api/'))return ['/api/hq','/api/public','/api/attachment','/api/site-copy','/api/site-design','/api/builder'].includes(path)?await api(req,env,path):json({},404)
  if(path==='/hq'||path==='/hq/')path='/hq.html'
  if(path.endsWith('/'))path+='index.html'
  if(!assets[path]&&assets[path+'/index.html'])return Response.redirect(new URL(path+'/',req.url),302)
@@ -473,6 +479,6 @@ export default {async scheduled(controller,env){const result=await dailyReminder
  const type=({html:'text/html;charset=utf-8',css:'text/css',js:'text/javascript',png:'image/png',woff2:'font/woff2',svg:'image/svg+xml',webmanifest:'application/manifest+json',jpeg:'image/jpeg',jpg:'image/jpeg',webp:'image/webp',json:'application/json'})[path.split('.').pop()]||'text/plain;charset=utf-8'
  const bytes=Uint8Array.from(atob(assets[path]),c=>c.charCodeAt(0))
  const body=new Response(bytes).body.pipeThrough(new DecompressionStream('gzip'))
- return new Response(body,{headers:{'Content-Type':type,'X-Content-Type-Options':'nosniff','Cache-Control':path.includes('/_next/')?'public,max-age=86400':'no-cache','Referrer-Policy':'no-referrer',...(path==='/lab.html'?{'Content-Security-Policy':"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; frame-ancestors 'none'",'Cache-Control':'private, no-store'}:{}),...(path==='/hq.html'?{'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'; img-src 'self' data:"}:{})}})
+ return new Response(body,{headers:{'Content-Type':type,'X-Content-Type-Options':'nosniff','Cache-Control':path.includes('/_next/')?'public,max-age=86400':'no-cache','Referrer-Policy':'no-referrer',...(path==='/lab.html'?{'Content-Security-Policy':"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; frame-ancestors 'none'",'Cache-Control':'private, no-store'}:{}),...((path==='/hq.html'||path==='/builder.html')?{'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'; frame-src 'self'; img-src 'self' data:"}:{})}})
  }catch(e){return json({error:'تعذّر إتمام العملية. أعد المحاولة.'},500)}
 }}
