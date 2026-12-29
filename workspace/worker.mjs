@@ -1,7 +1,7 @@
 const json=(x,status=200)=>Response.json(x,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})
 const roles=['Founder','Chair','Vice Chair','Secretary','Treasurer','Team Leader','Team Member','Faculty Advisor','System Administrator','Member','Partner']
 const kinds='project task meeting announcement goal file event money idea decision course ticket partner post complaint pulse plan ack absence chat skill leave mentor vote checkin reply rsvp enroll score availability content application rule badge lead agenda request link campaign'.split(' ')
-const restricted=['money','complaint','post','rule','score','badge','partner','link','campaign','decision','content']
+const restricted=['reminder','money','complaint','post','rule','score','badge','partner','link','campaign','decision','content']
 const children=['checkin','reply','rsvp','vote','enroll','ack']
 const plain=v=>typeof v==='string'?v.trim().slice(0,3000):''
 const fields='title text date end place url to status parent level amount cost count target hours value tag audience deadline speaker priority'.split(' ')
@@ -12,6 +12,7 @@ const core=u=>u.id==='owner'||['Chair','Vice Chair','Secretary','Treasurer'].inc
 const volunteer=u=>!['Member','Partner'].includes(u.role)
 const lead=(u,t)=>u.role==='Team Leader'&&u.team===t
 function allowed(u,r,all){
+ if(r.kind==='reminder')return r.to===u.id
  if(r.kind==='course'&&u.noAcademy&&u.id!=='owner')return false
  if(children.includes(r.kind)){
  const parent=all.get(r.parent)
@@ -152,7 +153,7 @@ async function api(req,env,path){
  }
  const policy=map.get('policy')||{},exam=policy.end&&policy.end>=new Date().toISOString().slice(0,10)&&(!policy.team||policy.team==='*'||policy.team===me.team)
  const pref=async(key,def)=>JSON.parse((await sql('SELECT data FROM flags WHERE name=?',key).first())?.data||JSON.stringify(def))
- const flows=await pref('flows',{event:'manual',decision:'manual'})
+ const flows={...flowDefaults,...await pref('flows',{})}
  const answers=['10','4','false','8','3','6','2','9','15','5','true','12']
  if(input.action==='requirement'&&admin){
  const team=plain(input.team),role=plain(input.role)
@@ -176,10 +177,20 @@ async function api(req,env,path){
  return json({correct:true})
  }
  if(input.action==='flows'&&admin){
- const {event,decision}=input
- if(![event,decision].every(x=>['manual','auto','review'].includes(x)))return bad()
- await db.batch([sql("INSERT OR REPLACE INTO flags VALUES('flows',?)",JSON.stringify({event,decision})),audit('flows','policy')])
+ const next={...flows};for(const k of Object.keys(flowDefaults)){if(input[k]!==undefined){if(!(k==='event'||k==='decision'?['manual','auto','review','off']:['off','auto','review']).includes(input[k]))return bad();next[k]=input[k]}}
+ await db.batch([sql("INSERT OR REPLACE INTO flags VALUES('flows',?)",JSON.stringify(next)),audit('flows','policy')])
  return json({ok:true})
+ }
+ const campaignOp=(source)=>sql("INSERT OR IGNORE INTO entries VALUES(?,'campaign',?,?,?,?,?)",'campaign-'+source.id,'owner',source.team,JSON.stringify({...Object.fromEntries(fields.map(f=>[f,''])),title:source.title,text:source.text,date:source.date,url:source.url,tag:'event',parent:source.id,status:'review'}),now,now)
+ if(input.action==='runCampaignFlow'&&admin){const src=map.get(plain(input.id));if(!src||flows.eventCampaign!=='review'||src.kind!=='event'||src.status!=='published'||src.audience!=='public')return bad();await db.batch([campaignOp(src),audit('runCampaignFlow',src.id)]);return json({ok:true})}
+ if(input.action==='runReminders'&&admin){if(flows.taskReminder!=='review'&&flows.taskReminder!=='auto')return bad();return json(await dailyReminders(env,now,true))}
+ if(input.action==='aiDraft'){
+ if(!admin&&!permit(me,'copilot')||!env.AI||!volunteer(me))return bad()
+ const prompt=plain(input.prompt);if(!prompt||prompt.length>1200||input.consent!==true)return bad('Provide a short non-confidential prompt and consent')
+ const key='aiquota:'+new Date(now).toISOString().slice(0,10)
+ const slot=await sql("INSERT INTO flags VALUES(?,'1') ON CONFLICT(name) DO UPDATE SET data=CAST(CAST(data AS INTEGER)+1 AS TEXT) WHERE CAST(data AS INTEGER)<8 RETURNING data",key).first()
+ if(!slot)return json({error:'Daily free AI limit reached. Use local drafting.'},429)
+ try{const result=await env.AI.run('@cf/meta/llama-3.1-8b-instruct-fast',{messages:[{role:'system',content:'You assist a university computer society. Return only useful editable draft text in the requested language. Do not invent facts or claim any action was performed.'},{role:'user',content:prompt}],max_tokens:384,temperature:0.4});if(typeof result.response!=='string'||!result.response.trim())throw Error();return json({text:result.response.slice(0,6000)})}catch{return json({error:'Free AI is temporarily unavailable; use local drafting.'},503)}
  }
  const projectOp=(source)=>sql("INSERT OR IGNORE INTO entries VALUES(?,'project',?,?,?,?,?)",'project-'+source.id,me.id,source.team,JSON.stringify({...Object.fromEntries(fields.map(f=>[f,''])),title:source.title,date:source.date,end:source.end,deadline:source.deadline,status:'open'}),now,now)
  if(input.action==='runFlow'&&admin){
@@ -205,8 +216,8 @@ async function api(req,env,path){
  const progress=await all('SELECT course,progress FROM courses WHERE person=?',me.id)
  const siteCopy=permit(me,'post')||permit(me,'publish')?Object.fromEntries((await all("SELECT name,data FROM flags WHERE name LIKE 'live:%' OR name LIKE 'draft:%' OR name LIKE 'prior:%'")).map(x=>[x.name,JSON.parse(x.data)])):{}
  const weights=JSON.parse((await sql("SELECT data FROM flags WHERE name='weights'").first())?.data||'[30,25,15,10,10,10]')
- const integrations=admin?{ai:!!(env.OPENAI_API_KEY&&env.OPENAI_MODEL),mail:!!(env.RESEND_API_KEY&&env.MAIL_FROM)}:{}
- return json({me,notificationPrefs:await notificationPrefs(me.id),pushKey:env.pushKey||null,portfolios,requirements:admin?requirements:[],arena,flows:admin?flows:null,users,weights,siteCopy,integrations,attachments,progress,sessions,mfa,local,records:view,locked,roles,exam:!!exam,policy:{end:policy.end,team:policy.team,limit:policy.value,bonus:policy.amount},community:me.member?(env.CS_COMMUNITY_URL||null):null,pulse:core(me)&&pulse.length>=5?{count:pulse.length,avg:(pulse.reduce((a,r)=>a+Number(r.value),0)/pulse.length).toFixed(1)}:null,audit:admin?await all('SELECT * FROM audit ORDER BY id DESC LIMIT 100'):[]})
+ const integrations=admin||permit(me,'copilot')?{freeAI:!!env.AI,ai:admin&&!!(env.OPENAI_API_KEY&&env.OPENAI_MODEL),mail:admin&&!!(env.RESEND_API_KEY&&env.MAIL_FROM)}:{}
+ return json({me,notificationPrefs:await notificationPrefs(me.id),pushKey:env.pushKey||null,portfolios,requirements:admin?requirements:[],arena,flows:admin?flows:null,automationStatus:admin?await pref('automation:last',null):null,users,weights,siteCopy,integrations,attachments,progress,sessions,mfa,local,records:view,locked,roles,exam:!!exam,policy:{end:policy.end,team:policy.team,limit:policy.value,bonus:policy.amount},community:me.member?(env.CS_COMMUNITY_URL||null):null,pulse:core(me)&&pulse.length>=5?{count:pulse.length,avg:(pulse.reduce((a,r)=>a+Number(r.value),0)/pulse.length).toFixed(1)}:null,audit:admin?await all('SELECT * FROM audit ORDER BY id DESC LIMIT 100'):[]})
  }
  if(req.method!=='POST')return bad()
  const id=plain(input.id),action=input.action
@@ -246,7 +257,7 @@ async function api(req,env,path){
  const member=crew.find(u=>u.id===id&&u.active)
  const auth=await sql('SELECT invite,expires FROM local_auth WHERE person=?',id).first()
  if(!member||!auth||auth.invite!==await digest(plain(input.code))||auth.expires<now||!env.RESEND_API_KEY||!env.MAIL_FROM)return bad()
- const url='https://ieee-cs-iu.ibraheem-awa-0389.chatgpt.site/hq/#activate='+input.code
+ const url=new URL(req.url).origin+'/hq/#activate='+input.code
  const resp=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json','Idempotency-Key':auth.invite},body:JSON.stringify({from:env.MAIL_FROM,to:[member.email],subject:'IEEE CS IU · تفعيل الحساب',text:'مرحباً '+member.name+'،\nاستخدم الرابط الشخصي لإنشاء كلمة المرور خلال 24 ساعة. لا تشارك الرابط.\n'+url})})
  if(!resp.ok)return bad('تعذّر إرسال الدعوة')
  await audit('emailInvite',id).run()
@@ -301,7 +312,7 @@ async function api(req,env,path){
  const k=input.kind,d=Object.fromEntries(fields.map(f=>[f,plain(input[f])]))
  let t=plain(input.team)||me.team,key=crypto.randomUUID()
  if(k==='event'&&d.count&&(!Number.isInteger(+d.count)||+d.count<0))return bad('أدخل عدداً صحيحاً للمقاعد')
- if(!kinds.includes(k)||['rule','application','content','agenda','mentor','lead'].includes(k)||!d.title||d.url&&!/^https:\/\//i.test(d.url))return bad('تحقق من العنوان والرابط')
+ if(k==='reminder'||!kinds.includes(k)||['rule','application','content','agenda','mentor','lead'].includes(k)||!d.title||d.url&&!/^https:\/\//i.test(d.url))return bad('تحقق من العنوان والرابط')
  if(d.to&&!crew.some(u=>u.id===d.to&&u.active))return bad()
  if(children.includes(k)){
  const p=map.get(d.parent)
@@ -347,9 +358,10 @@ async function api(req,env,path){
  return res[0].meta.changes?json({ok:true}):bad('سبق تسجيل مشاركتك')
  }
  const r=map.get(id)
- if(!r||r.kind==='rule'||id==='lock'||id==='policy'||!allowed(me,r,map)||children.includes(r.kind))return bad()
+ if(!r||r.kind==='rule'||r.kind==='reminder'||id==='lock'||id==='policy'||!allowed(me,r,map)||children.includes(r.kind))return bad()
  const full=manager(me,r.kind,r.team),mine=r.owner===me.id
  if(action==='receipt'&&r.kind==='campaign'&&full&&r.status==='done'){
+ if(r.date&&r.date>new Date(now+10800000).toISOString().slice(0,16))return bad('Campaign scheduled for a future date')
  const link=plain(input.link)
  let u
  try{u=new URL(link)}catch{return bad('راجع الرابط')}
@@ -418,6 +430,7 @@ async function api(req,env,path){
  const data=JSON.parse(raw.find(x=>x.id===id).data);data.status=state
  const ops=[sql('UPDATE entries SET data=?,updated=? WHERE id=?',JSON.stringify(data),now,id),audit(state,id)]
  if(((r.kind==='decision'&&state==='done')||(r.kind==='event'&&state==='published'))&&(flows[r.kind]==='auto'||flows[r.kind]==='manual'&&r.tag==='project'&&admin))ops.push(projectOp(r))
+ if(r.kind==='event'&&state==='published'&&r.audience==='public'&&flows.eventCampaign==='auto')ops.push(campaignOp(r))
  if(r.kind==='task'){
  if(state==='done'&&policy.amount>0){
  const reward=Object.fromEntries(fields.map(f=>[f,'']))
@@ -429,7 +442,22 @@ async function api(req,env,path){
  if(r.kind==="task"&&r.to&&r.to!==me.id)await notify(r.to,'tasks')
  return json({ok:true})
 }
-export default {async fetch(req,env){
+const flowDefaults={event:'manual',decision:'manual',eventCampaign:'off',taskReminder:'off'}
+async function dailyReminders(env,now=Date.now(),manual=false){
+ const db=env.DB,sql=(q,...a)=>db.prepare(q).bind(...a)
+ const cfg=JSON.parse((await sql("SELECT data FROM flags WHERE name='flows'").first())?.data||'{}')
+ if(cfg.taskReminder!=='auto'&&!(manual&&cfg.taskReminder==='review'))return {created:0}
+ if(await sql("SELECT id FROM entries WHERE id='lock'").first())return {created:0}
+ const today=new Date(now+10800000).toISOString().slice(0,10)
+ const tomorrow=new Date(now+10800000+86400000).toISOString().slice(0,10)
+ const recipients=(await sql("SELECT json_extract(e.data,'$.to') AS person,COUNT(*) AS n FROM entries e JOIN crew c ON c.id=json_extract(e.data,'$.to') LEFT JOIN flags f ON f.name='notify:'||c.id WHERE e.kind='task' AND json_extract(e.data,'$.status') IN ('open','progress','review') AND length(json_extract(e.data,'$.deadline'))>=10 AND substr(json_extract(e.data,'$.deadline'),1,10)<=? AND json_extract(c.profile,'$.active')=1 AND json_extract(c.profile,'$.role') NOT IN ('Member','Partner') AND COALESCE(json_extract(f.data,'$.tasks'),1)<>0 GROUP BY person ORDER BY person LIMIT 40",tomorrow).all()).results
+ await sql("DELETE FROM entries WHERE kind='reminder' AND created<?",now-14*86400000).run()
+ const ops=recipients.map(({person,n})=>sql("INSERT OR IGNORE INTO entries VALUES(?,'reminder','owner','core',?,?,?)",'reminder-'+today+'-'+person,JSON.stringify({title:'Task deadline digest | تذكير بالمهام',text:n+' task(s) due by '+tomorrow+' · '+n+' مهمة موعدها حتى '+tomorrow,to:person,status:'open',date:today}),now,now))
+ if(!ops.length)return {created:0}
+ const result=await db.batch(ops)
+ return {created:result.reduce((n,r)=>n+Number(r.meta.changes||0),0)}
+}
+export default {async scheduled(controller,env){const result=await dailyReminders(env,controller.scheduledTime);await env.DB.prepare('INSERT OR REPLACE INTO flags VALUES(?,?)').bind('automation:last',JSON.stringify({at:controller.scheduledTime,created:result.created})).run()},async fetch(req,env){
  try{
  let path=decodeURIComponent(new URL(req.url).pathname)
  if(path==='/lab.html'){

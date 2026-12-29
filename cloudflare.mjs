@@ -29,15 +29,15 @@ function storage(db){
 }
 const app=code.slice(0,split)
  .replace(/ const uid=req.headers.get\('oai-authenticated-user-id'\).*/, ' const uid=null,email=null')
- .replace('async fetch(req,env){','async fetch(req,bindings,ctx){ const env={DB:bindings.DB,BUCKET:storage(bindings.DB),CS_COMMUNITY_URL:bindings.CS_COMMUNITY_URL};configurePush(env,bindings,ctx);')
+ .replace('async fetch(req,env){','async fetch(req,bindings,ctx){ const env={DB:bindings.DB,BUCKET:storage(bindings.DB),CS_COMMUNITY_URL:bindings.CS_COMMUNITY_URL,AI:bindings.AI};configurePush(env,bindings,ctx);')
  .replace(/ const bytes=Uint8Array.from\(atob\(assets\[path\].*\r?\n const body=.*/, " const asset=await bindings.ASSETS.fetch(new URL(path,req.url));if(!asset.ok)return asset;const body=asset.body")
 if(app.includes("req.headers.get('oai-")||app.includes('atob(assets['))throw Error('Unexpected build')
 fs.writeFileSync('dist/cf.mjs',app+'\n'+storage.toString()+'\n'+configurePush.toString()+'\nconst assets='+JSON.stringify(assets))
-const config={name:'ieee-cs-iu',main:'cf.mjs',compatibility_date:'2026-04-01',workers_dev:true,preview_urls:false,assets:{directory:'./cf-static',binding:'ASSETS',run_worker_first:true,html_handling:'none'},d1_databases:[{binding:'DB',database_name:'iu-chapter',database_id:process.env.D1_ID||'00000000-0000-0000-0000-000000000000'}]}
+const config={name:'ieee-cs-iu',main:'cf.mjs',compatibility_date:'2026-04-01',workers_dev:true,preview_urls:false,ai:{binding:'AI'},triggers:{crons:['0 6 * * *']},assets:{directory:'./cf-static',binding:'ASSETS',run_worker_first:true,html_handling:'none'},d1_databases:[{binding:'DB',database_name:'iu-chapter',database_id:process.env.D1_ID||'00000000-0000-0000-0000-000000000000'}]}
 fs.writeFileSync('dist/wrangler.json',JSON.stringify(config))
 
 const packed=code.slice(0,split)
  .replace(/ const uid=req.headers.get\('oai-authenticated-user-id'\).*/, ' const uid=null,email=null')
- .replace('async fetch(req,env){','async fetch(req,bindings,ctx){const env={DB:bindings.DB,BUCKET:storage(bindings.DB),CS_COMMUNITY_URL:bindings.CS_COMMUNITY_URL};configurePush(env,bindings,ctx);')
+ .replace('async fetch(req,env){','async fetch(req,bindings,ctx){const env={DB:bindings.DB,BUCKET:storage(bindings.DB),CS_COMMUNITY_URL:bindings.CS_COMMUNITY_URL,AI:bindings.AI};configurePush(env,bindings,ctx);')
 if(packed.includes("req.headers.get('oai-"))throw Error('Identity header present')
 fs.writeFileSync('dist/packed.mjs',packed+'\n'+storage.toString()+'\n'+configurePush.toString()+'\nconst assets='+JSON.stringify(files))

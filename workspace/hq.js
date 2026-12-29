@@ -16,7 +16,7 @@ const groups=[
 ['التواصل|Community','announcement chat idea decision file course arena'],
 ['المتطوعون|Team','org availability absence rank skill profile leave request ticket complaint pulse'],
 ['الإدارة|Management','people connectHQ score badge money sim partner campaign post link reports audit security settings']]
-const rights='moneyRead moneyApprove verify publish money complaint partner post link campaign decision score badge task meeting event announcement course project goal file plan'.split(' ')
+const rights='copilot moneyRead moneyApprove verify publish money complaint partner post link campaign decision score badge task meeting event announcement course project goal file plan'.split(' ')
 const access=k=>admin||M.rights.includes(k)
 const lead=()=>M.role==='Team Leader'
 function create(k){return vol&&!!defs[k]&&(['idea','ticket','complaint','pulse','chat','leave','request','skill','availability'].includes(k)||access(k)||!['money','partner','post','link','campaign','decision','score','badge'].includes(k)&&(core||lead()))}
@@ -25,7 +25,8 @@ function can(k){
  if(k==='arena'&&D.exam)return false
  if(portal==='member')return ['passport','course','event','announcement','settings','profile'].includes(k)
  if(!vol)return ['partner','settings'].includes(k)
- if(['people','security','audit','connectHQ'].includes(k))return admin
+ if(k==='connectHQ')return admin||access('copilot')
+ if(['people','security','audit'].includes(k))return admin
  if(['money','sim'].includes(k)&&access('moneyRead'))return true
  if(['money','sim','partner','link','campaign','post'].includes(k))return access(k==='sim'?'money':k)||(['post','campaign'].includes(k)&&access('publish'))
  if(['score','badge'].includes(k))return access(k)
@@ -147,7 +148,7 @@ function screenHTML(){
  const title='<h1>'+h(L(page))+'</h1>'
  switch(page){
  case 'calendarHQ':return calendarHQ()
- case 'connectHQ':return connections()+flowStudio()
+ case 'connectHQ':return connections()+(admin?flowStudio():'')
  case 'home':return dashboard()
  case 'people':return head(L(page),btn('requirements',T('شروط العضوية','Membership rules'))+btn('import','Excel')+btn('user',icon('plus')+T('إضافة حساب','Add account'),'','primary'))+'<div class="grid">'+D.users.map(u=>card(head(u.name,tag(u.pending?T('طلب جديد','Pending'):u.active?u.role:T('مجمّد','Frozen')))+'<p>'+h(u.team)+'</p><small>'+h(u.email)+'</small><div class="tools">'+btn('user',L('people'),u.id)+btn('preview','Access Preview',u.id)+(u.id!=='owner'&&u.active?btn('invite',T('رابط التفعيل','Activation link'),u.id,'primary')+btn('revoke',T('إلغاء الجلسات','Revoke sessions'),u.id):'')+'</div>')).join('')+'</div>'
  case 'org':return title+(admin?btn('sandbox','Sandbox Mode'):'')+'<div class="grid">'+teams().map(t=>card(head(t)+D.users.filter(u=>u.team===t&&u.active!==false).map(u=>'<div class="line"><div class="grow">'+h(u.name)+'</div>'+tag(u.role)+(admin?btn('user','↗',u.id):'')+'</div>').join(''))).join('')+'</div>'
@@ -208,6 +209,7 @@ function detail(id){
  else if(r.kind==='meeting'&&full)states=['live','closed','open']
  else if(full)states=['open','progress','review','done','rejected']
  else if(r.kind==='task'&&r.to===M.id&&!done(r))states=['progress','review']
+ if(r.kind==='campaign'&&r.date&&r.status==='done')html+=btn('calendar',T('أضف موعد النشر للتقويم','Add publishing date to calendar'),id)
  if(r.kind==='task'&&r.deadline||r.kind==='campaign'&&r.date)html+=btn('calendar',T('تذكير في تقويم الهاتف','Calendar reminder'),r.id)
  if(r.kind==='campaign'){
  states=states.filter(s=>s!=='done')
@@ -274,7 +276,7 @@ document.addEventListener('click',async e=>{
  case 'portfolio':portfolioUI();break
  case 'shareCampaign':{
  const r=R.find(x=>x.id===id&&x.kind==='campaign'&&x.status==='done')
- if(!r||!access('campaign'))break
+ if(!r||!access('campaign')||r.date&&r.date>new Date(Date.now()+10800000).toISOString().slice(0,16))break
  const text=[r.title,r.text,r.url].filter(Boolean).join('\n')
  if(navigator.share)await navigator.share({text})
  else{await navigator.clipboard.writeText(text);toast(T('تم نسخ المنشور','Post copied'))}
@@ -282,6 +284,10 @@ document.addEventListener('click',async e=>{
  case 'quiz':quiz(+id);break
  case 'flows':preferences();break
  case 'runFlow':await save({action:'runFlow',id});break
+ case 'runCampaignFlow':await save({action:'runCampaignFlow',id});break
+ case 'runReminders':{const r=await api({action:'runReminders'});await load();toast(T('تم إنشاء ','Created ')+r.created+T(' تذكير',' reminders'));break}
+ case 'freeAI':freeAIUI();break
+ case 'copyAI':await navigator.clipboard.writeText($('#aiResult').value);toast(T('تم النسخ','Copied'));break
  case 'testPush':await api({action:'testPush'});toast(T('أُرسل طلب الاختبار','Test queued'));break
  case 'receipt':{
  const item=R.find(x=>x.id===id)
@@ -537,7 +543,11 @@ function calendarHQ(){
  return html+'</div>'
 }
 function connections(){
- return head(L('connectHQ'))+btn('offlineDraft',T('محرّر المسودات المحلي','On-device drafts'))+card(head('Chair Copilot',tag(T('محلي','Local')))+btn('chairLocal',T('تحليل المهام وتجهيز الاجتماع','Analyse tasks and draft agenda'),'','primary'))+'<div class="grid">'+card(head('Chair AI Copilot',tag(D.integrations.ai?'ON':'OFF'))+(D.integrations.ai?btn('ai',T('مسودة جديدة','New draft')):T('المساعد المحلي متاح مجاناً أعلاه','Use local analysis above for free')))+card(head('Resend',tag(D.integrations.mail?'ON':'OFF'))+(D.integrations.mail?T('من بطاقة العضو','From member card'):T('افتح مسودة البريد من رابط التفعيل داخل بطاقة العضو','Open a draft from the activation link in a member card')))+card(head(T('تقويم الهاتف','Device calendar'))+T('من تفاصيل الاجتماع أو الفعالية اختر إضافة للتقويم.','Choose Add to calendar on any meeting or event.'))+'</div>'
+ return head(L('connectHQ'))+'<div class="grid">'+card(head('Chair AI Copilot',tag(D.integrations.freeAI?T('حصة مجانية','Free quota'):T('محلي','Local')))+btn('offlineDraft',T('مسودة محلية','On-device draft'))+(D.integrations.freeAI?btn('freeAI',T('إنشاء مسودة بالذكاء الاصطناعي','Generate AI draft'),'','primary'):'')+(admin?btn('chairLocal',T('تحليل المهام وتجهيز الاجتماع','Analyse tasks and draft agenda')):'')+'<p class="muted">'+T('8 طلبات يومياً للفرع. لا تُرسل سجلات المتطوعين تلقائياً.','8 AI requests per day for the chapter. Volunteer records are never sent automatically.')+'</p>')+(admin?card(head(T('البريد والتقويم','Email & calendar'))+T('مسودات دعوة البريد من بطاقة العضو. نزّل ملف التقويم من تفاصيل المهام والاجتماعات.','Open an invitation email draft from a member card. Download calendar files from task and meeting details.')):'')+card(head(T('حسابات الفرع الرسمية','Official chapter accounts'))+'<div class="tools"><a class="button" rel="noopener noreferrer" target="_blank" href="https://www.instagram.com/ieee.cs.iu/">Instagram</a><a class="button" rel="noopener noreferrer" target="_blank" href="https://www.linkedin.com/company/ieee-computer-society-iu/">LinkedIn</a></div><p class="muted">'+T('النشر يدوي بحساب الفرع بعد اعتماد المسودة؛ لا تُحفظ كلمات مرور المنصات.','Publish manually from the chapter account after approval. Social passwords are not stored.')+'</p>')+'</div>'
+}
+function freeAIUI(){
+ dialog('Chair AI Copilot','<p>'+T('أرسل نصاً غير سري فقط إلى نموذج Cloudflare. لا تضع كلمات مرور أو أسماء أو معلومات خاصة.','Send only non-confidential text to Cloudflare’s model. Do not include passwords, names or private information.')+'</p><textarea name="prompt" maxlength="1200" rows="5" required placeholder="'+h(T('مثال: اكتب إعلاناً لورشة برمجة للمبتدئين','Example: Draft a beginner coding workshop announcement'))+'"></textarea><label><input name="consent" type="checkbox" required> '+T('أوافق على إرسال النص إلى نموذج Cloudflare','I consent to sending this text to Cloudflare’s model')+'</label><textarea id="aiResult" rows="8" placeholder="'+h(T('المسودة القابلة للتعديل','Editable draft'))+'"></textarea>'+btn('copyAI',T('نسخ المسودة','Copy draft')),async x=>{const r=await api({action:'aiDraft',prompt:x.prompt,consent:x.consent==='on'});$('#aiResult').value=r.text})
+ modal.querySelector('form button.primary').textContent=T('إنشاء','Generate')
 }
 function assistantDialog(){
  dialog('Chair AI Copilot','<p>'+T('سيرسل النص المكتوب فقط لخدمة OpenAI. لا تدخل بيانات شخصية أو سرية.','Only your text is sent to OpenAI. Omit sensitive data.')+'</p><textarea name="prompt" required maxlength="3000"></textarea><p id="answer" style="white-space:pre-wrap"></p>',async x=>{const r=await api({action:'copilot',prompt:x.prompt});$('#answer').textContent=r.text})
@@ -620,11 +630,14 @@ function quiz(n){
 }
 function flowStudio(){
  const pending=R.filter(r=>D.flows[r.kind]==='review'&&((r.kind==='event'&&r.status==='published')||(r.kind==='decision'&&r.status==='done'))&&!R.some(p=>p.id==='project-'+r.id))
- return card(head('Automation Studio',btn('flows',T('تعديل','Configure')))+['event','decision'].map(k=>'<p>'+L(k)+' → '+L('project')+' · '+h(D.flows[k])+'</p>').join('')+pending.map(r=>'<div class="line"><b class="grow">'+h(r.title)+'</b>'+btn('runFlow',T('اعتماد إنشاء المشروع','Approve project'),r.id)+'</div>').join(''))
+ const campaigns=R.filter(r=>D.flows.eventCampaign==='review'&&r.kind==='event'&&r.status==='published'&&r.audience==='public'&&!R.some(p=>p.id==='campaign-'+r.id))
+ const modes={off:T('متوقف','Off'),manual:T('حسب الاختيار','Manual'),auto:T('تلقائي','Automatic'),review:T('يتطلب موافقتك','Approval required')}
+ return card(head('Automation Studio',btn('flows',T('تعديل','Configure')))+(D.automationStatus?'<p class="muted">'+T('آخر تشغيل مجدول: ','Last scheduled run: ')+h(new Date(D.automationStatus.at).toLocaleString())+' · '+h(D.automationStatus.created)+'</p>':'')+['event','decision','eventCampaign','taskReminder'].map(k=>'<div class="line"><b class="grow">'+h(({event:T('فعالية ← مشروع','Event → project'),decision:T('قرار ← مشروع','Decision → project'),eventCampaign:T('فعالية عامة ← مسودة نشر','Public event → campaign draft'),taskReminder:T('تذكير يومي بالمهام · 9 صباحاً','Daily task digest · 9 AM')})[k])+'</b>'+tag(modes[D.flows[k]])+'</div>').join('')+pending.map(r=>'<div class="line"><b class="grow">'+h(r.title)+'</b>'+btn('runFlow',T('اعتماد إنشاء المشروع','Approve project'),r.id)+'</div>').join('')+campaigns.map(r=>'<div class="line"><b class="grow">'+h(r.title)+'</b>'+btn('runCampaignFlow',T('إنشاء مسودة نشر','Create campaign draft'),r.id)+'</div>').join('')+(D.flows.taskReminder!=='off'?btn('runReminders',T('إنشاء تذكيرات اليوم الآن','Create today’s reminders now')):'')+'<p class="muted">'+T('المسودات لا تُنشر تلقائياً. التذكيرات داخل صندوق الوارد وتراعي تفضيلات المتطوع.','Drafts are never published automatically. Digests appear in the inbox and honor volunteer preferences.')+'</p>')
 }
 function preferences(){
- const opts=[['manual',T('عند اختيار تحويل لمشروع من المالك','Owner tagged only')],['auto',T('تلقائياً','Automatic')],['review',T('بعد موافقتي','My approval')]]
- dialog('Automation Studio',select('event',opts,D.flows.event,T('نشر فعالية ← مشروع','Published event → project'))+select('decision',opts,D.flows.decision,T('اعتماد قرار ← مشروع','Approved decision → project')),x=>save({...x,action:'flows'}))
+ const simple=[['off',T('متوقف','Off')],['auto',T('تلقائياً','Automatic')],['review',T('بعد موافقتي','My approval')]]
+ const opts=[['manual',T('عند اختيار تحويل لمشروع من المالك','Owner tagged only')],...simple]
+ dialog('Automation Studio',select('event',opts,D.flows.event,T('نشر فعالية ← مشروع','Published event → project'))+select('decision',opts,D.flows.decision,T('اعتماد قرار ← مشروع','Approved decision → project'))+select('eventCampaign',simple,D.flows.eventCampaign,T('فعالية عامة ← مسودة نشر','Public event → campaign draft'))+select('taskReminder',simple,D.flows.taskReminder,T('تذكير يومي بالمهام','Daily task digest')),x=>save({...x,action:'flows'}))
 }
 function bestDays(a){
  const dates=Array.from({length:30},(_,i)=>new Date(Date.parse(today())+86400000*i).toISOString().slice(0,10))
