@@ -111,7 +111,7 @@ async function api(req,env,path){
  }
  if(input.action==='subscribe'){
  if(!local||!env.subscribe)return bad()
- try{env.subscribe(me.id,session,input.sub,input.remove);return json({ok:true})}catch{return bad('Unsupported push service')}
+ try{await env.subscribe(me.id,session,input.sub,input.remove);return json({ok:true})}catch{return bad('Unsupported push service')}
  }
  if(input.action==='verify'){
  if(!volunteer(me)||!core(me)&&!permit(me,'verify')&&!lead(me,me.team))return bad()

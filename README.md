@@ -24,3 +24,8 @@ Other systems: npm ci --prefix standalone --ignore-scripts, node build-hq.mjs, t
 Optional PUSH_CONTACT (mailto: address) enables push setup. A user can enable device push for the current signed-in session. Task assignments, task state changes and direct messages trigger generic notifications. Endpoints are limited to FCM, Mozilla and Apple. Configure CS_COMMUNITY_URL privately for the CS member link. Campaign sharing is manual. The on-device draft editor uses an installed browser model when available or fills an editable template.
 
 A new installation starts empty. Existing hosted accounts, private uploads and tasks are not included. Back up and securely migrate the hosted database and attachments before switching users. Hosting and a public URL are not provided by this branch.
+
+## Cloudflare production
+https://ieee-cs-iu.ieee-cs-iu.workers.dev/hq/
+
+Run node cloudflare.mjs on Node 24+ to build dist/packed.mjs for Workers. Deploy it as the ES module entry point with the DB binding set to the existing iu-chapter D1 database. Do not recreate production tables. New databases require drizzle/*.sql in sequence followed by cloudflare.sql. Retain the private CS_COMMUNITY_URL and VAPID_PRIVATE bindings, and VAPID_PUBLIC (base64url raw P-256 public key). The private push key is a JWK encoded as JSON. No login headers are trusted. File contents are stored in D1 in 512000-byte chunks. The old deployment is not synchronized. Do not upload private data or activation URLs to GitHub.

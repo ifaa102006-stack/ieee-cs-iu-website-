@@ -1,4 +1,5 @@
-(()=>{
+addEventListener('load',()=>setTimeout(()=>{window.iuReady=true;window.dispatchEvent(new Event('iu-ready'))},1200))
+;(()=>{
  const reduce=matchMedia('(prefers-reduced-motion:reduce)')
  if(reduce.matches||!window.IntersectionObserver)return
  const line=document.createElement('div')
