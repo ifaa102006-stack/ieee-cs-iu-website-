@@ -78,6 +78,7 @@ async function api(req,env,path){
  const locked=map.has('lock')
  if(locked&&!admin)return json({locked:true})
  const audit=(a,id)=>sql('INSERT INTO audit(actor,action,subject,at) VALUES(?,?,?,?)',me.id,a,id,now)
+ if(path==='/api/functions')return customFunctions(sql,db,req,input,me,audit)
  if(path==='/api/builder')return designAdmin(sql,db,req,input,me,audit)
  if(path==='/api/hq'&&req.method==='POST'&&input.action==='workspaceCheck')return changeWorkspaceCheck(sql,me,input)
  const notificationDefaults={tasks:true,messages:true,announcements:true}
@@ -464,8 +465,8 @@ async function dailyReminders(env,now=Date.now(),manual=false){
 export default {async scheduled(controller,env){const result=await dailyReminders(env,controller.scheduledTime);await env.DB.prepare('INSERT OR REPLACE INTO flags VALUES(?,?)').bind('automation:last',JSON.stringify({at:controller.scheduledTime,created:result.created})).run()},async fetch(req,env){
  try{
  let path=decodeURIComponent(new URL(req.url).pathname)
- if(path==='/builder.html'||path==='/workspace-studio.html'){
- const access=await api(new Request(new URL('/api/builder'+(path==='/workspace-studio.html'?'?path=workspace':''),req.url),{headers:req.headers}),env,'/api/builder')
+ if(path==='/builder.html'||path==='/workspace-studio.html'||path==='/function-studio.html'){
+ const access=await api(new Request(new URL('/api/builder'+(path==='/function-studio.html'?'?path=functions':path==='/workspace-studio.html'?'?path=workspace':''),req.url),{headers:req.headers}),env,'/api/builder')
  const check=await access.json();if(!access.ok||!check.edit&&!check.publish)return new Response('Sign in to the workspace first',{status:403})
  }
  if(path==='/lab.html'){
@@ -473,7 +474,7 @@ export default {async scheduled(controller,env){const result=await dailyReminder
  const data=await account.json()
  if(!data.me||!volunteer(data.me)||data.exam||data.me.noAcademy)return json({},403)
  }
- if(path.startsWith('/api/'))return ['/api/hq','/api/public','/api/attachment','/api/site-copy','/api/site-design','/api/builder'].includes(path)?await api(req,env,path):json({},404)
+ if(path.startsWith('/api/'))return ['/api/hq','/api/public','/api/attachment','/api/site-copy','/api/site-design','/api/builder','/api/functions'].includes(path)?await api(req,env,path):json({},404)
  if(/^\/(ar|en)\//.test(path)){const designed=await serveDesignPage(req,env,path);if(designed)return designed}
  if(path==='/hq'||path==='/hq/')path='/hq.html'
  if(path.endsWith('/'))path+='index.html'
@@ -482,6 +483,6 @@ export default {async scheduled(controller,env){const result=await dailyReminder
  const type=({html:'text/html;charset=utf-8',css:'text/css',js:'text/javascript',png:'image/png',woff2:'font/woff2',svg:'image/svg+xml',webmanifest:'application/manifest+json',jpeg:'image/jpeg',jpg:'image/jpeg',webp:'image/webp',json:'application/json'})[path.split('.').pop()]||'text/plain;charset=utf-8'
  const bytes=Uint8Array.from(atob(assets[path]),c=>c.charCodeAt(0))
  const body=new Response(bytes).body.pipeThrough(new DecompressionStream('gzip'))
- return new Response(body,{headers:{'Content-Type':type,'X-Content-Type-Options':'nosniff','Cache-Control':path.includes('/_next/')?'public,max-age=86400':'no-cache','Referrer-Policy':'no-referrer',...(path==='/lab.html'?{'Content-Security-Policy':"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; frame-ancestors 'none'",'Cache-Control':'private, no-store'}:{}),...((path==='/hq.html'||path==='/builder.html'||path==='/workspace-studio.html')?{'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'; frame-src 'self'; img-src 'self' data:"}:{})}})
+ return new Response(body,{headers:{'Content-Type':type,'X-Content-Type-Options':'nosniff','Cache-Control':path.includes('/_next/')?'public,max-age=86400':'no-cache','Referrer-Policy':'no-referrer',...(path==='/lab.html'?{'Content-Security-Policy':"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; frame-ancestors 'none'",'Cache-Control':'private, no-store'}:{}),...((path==='/hq.html'||path==='/builder.html'||path==='/workspace-studio.html'||path==='/function-studio.html'||path==='/functions.html')?{'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'; frame-src 'self'; img-src 'self' data:"}:{})}})
  }catch(e){return json({error:'تعذّر إتمام العملية. أعد المحاولة.'},500)}
 }}

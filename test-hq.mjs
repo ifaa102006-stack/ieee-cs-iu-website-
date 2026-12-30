@@ -362,3 +362,51 @@ const res=await worker.fetch(new Request('https://site.test/api/site-design?path
 assert.equal(res.status,400)
 assert.ok(!(await publicDesign('/en/')).global.modules)
 console.log('PASS: private workspace builder, draft isolation, team/role filtering, checklist persistence and privacy, protected menu and safe module templates')
+
+const fnA='app-requests-001',fnB='app-followup-001',fnField='fld-title-0001',fnStatus='fld-status-0001',fnBTitle='fld-followup-001',fnBRef='fld-reference-001'
+const fnConfig={apps:[
+ {id:fnA,title:'Requests',enabled:true,fields:[{id:fnField,label:'Title',type:'text',required:true},{id:fnStatus,label:'Status',type:'choice',options:['new','approved']}],acl:[{person:'a',scope:'own',rights:['read','create','update','delete']},{person:'b',scope:'own',rights:['read','create']},{person:'d',scope:'all',rights:['read']}],rules:[{id:'rule-followup-001',event:'create',condition:'equals',field:fnStatus,value:'approved',target:fnB,enabled:true,map:[{to:fnBTitle,source:'field',value:fnField},{to:fnBRef,source:'record',value:''}]}]},
+ {id:fnB,title:'Follow ups',enabled:true,fields:[{id:fnBTitle,label:'Title',type:'text',required:true},{id:fnBRef,label:'Request',type:'reference',target:fnA,required:true}],acl:[{person:'a',scope:'own',rights:['read','create']},{person:'b',scope:'own',rights:['read']}],rules:[]}
+]}
+const fn=async(who,id='',input,expected=200)=>{
+ const r=await worker.fetch(new Request('https://site.test/api/functions'+(id?'?app='+encodeURIComponent(id):''),{headers:{'oai-authenticated-user-id':who,'oai-authenticated-user-email':who+'@test.org',origin:'https://site.test','Content-Type':'application/json'},method:input?'POST':'GET',body:input?JSON.stringify(input):undefined}),env)
+ const j=await r.json();assert.equal(r.status,expected,JSON.stringify(j).slice(0,150));return j
+}
+await design('d','functions',null,403)
+assert.equal((await worker.fetch(new Request('https://site.test/function-studio.html'),env)).status,403)
+assert.equal((await worker.fetch(new Request('https://site.test/api/site-design?path=functions'),env)).status,400)
+const fnDraft=await design('owner','functions',{action:'save',rev:'',config:fnConfig})
+assert.deepEqual((await fn('a')).apps,[])
+await fn('a',fnA,{action:'create',values:{[fnField]:'Draft'}} ,403)
+await design('owner','functions',{action:'publish',rev:fnDraft.draft.rev})
+assert.equal((await fn('a')).apps.length,2)
+assert.deepEqual(Object.keys((await fn('a')).apps[0]).sort(),['description','fields','id','permission','title'].sort())
+await fn('c',fnA,null,403)
+await fn('a',fnA,{action:'create',values:{[fnStatus]:'approved'}},400)
+await fn('a',fnA,{action:'create',values:{[fnField]:'Bad',[fnStatus]:'invalid'}},400)
+const made=await fn('a',fnA,{action:'create',values:{[fnField]:'Request A',[fnStatus]:'approved'}})
+assert.equal(made.automations[0].status,'created')
+const follow=(await fn('a',fnB)).rows;assert.equal(follow.length,1);assert.equal(follow[0].values[fnBRef],made.record.id)
+assert.deepEqual((await fn('b',fnA)).rows,[])
+assert.deepEqual((await fn('b',fnB)).rows,[])
+const bMade=await fn('b',fnA,{action:'create',values:{[fnField]:'Request B',[fnStatus]:'approved'}})
+assert.equal(bMade.automations[0].status,'skipped: target permission')
+await fn('a',fnB,{action:'create',values:{[fnBTitle]:'Private',[fnBRef]:bMade.record.id}},400)
+await fn('b',fnA,{action:'update',id:made.record.id,rev:made.record.rev,values:{[fnField]:'bad'}},403)
+await fn('a',fnA,{action:'delete',id:bMade.record.id,rev:bMade.record.rev},403)
+await fn('a',fnA,{action:'update',id:made.record.id,rev:'stale',values:{[fnField]:'Changed'}},409)
+const changed=await fn('a',fnA,{action:'update',id:made.record.id,rev:made.record.rev,values:{[fnField]:'Changed'}})
+assert.equal(changed.record.values[fnStatus],'approved')
+assert.equal((await fn('d',fnA)).rows.length,2)
+await fn('d',fnA,{action:'delete',id:made.record.id,rev:changed.record.rev},403)
+await fn('a',fnA,{action:'delete',id:made.record.id,rev:changed.record.rev})
+assert.equal((await fn('a',fnA)).rows.length,0)
+assert.equal((await fn('owner',fnA)).rows.length,1)
+const revoked=JSON.parse(JSON.stringify(fnConfig));revoked.apps[0].acl=revoked.apps[0].acl.filter(q=>q.person!=='b')
+const revokeDraft=await design('owner','functions',{action:'save',rev:fnDraft.draft.rev,config:revoked})
+assert.equal((await fn('b',fnA)).rows.length,1)
+await design('owner','functions',{action:'publish',rev:revokeDraft.draft.rev})
+await fn('b',fnA,null,403)
+const invalid=JSON.parse(JSON.stringify(fnConfig));invalid.apps[0].rules[0].target=fnA
+await design('owner','functions',{action:'save',rev:revokeDraft.draft.rev,config:invalid},400)
+console.log('PASS: custom functions, per-account CRUD and scopes, private draft, validated schemas, relations, conditional automation, permission revocation and stale edit protection')
