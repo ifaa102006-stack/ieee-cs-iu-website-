@@ -36,10 +36,10 @@ async function credentials(req,db,sql,x,now){
  const profile=r&&JSON.parse(r.profile)
  const activate=x.action==='activate'
  if(activate){
- if(!r||!profile.active||r.expires<now||!r.invite||r.invite!==await digest(plain(x.code)))return fail()
+ if(!r||!profile.active||!volunteer(profile)||r.expires<now||!r.invite||r.invite!==await digest(plain(x.code)))return fail()
  }else{
  const valid=bcrypt.compareSync(password,r?.hash||'$2a$10$C7Q7Rzlqf9H6c0a9QXpTCu8X3R8x1QycEUp5MQVAq1eUQQ/ULQJpG')
- if(!valid||!r?.hash||!profile.active)return fail()
+ if(!valid||!r?.hash||!profile.active||!volunteer(profile))return fail()
  }
  const required=JSON.parse((await sql("SELECT data FROM flags WHERE name='mfa'").first())?.data||'[]').includes(profile.role)
  let seed=r.otp,step=r.step

@@ -4,9 +4,13 @@ function inject(){
  if(!nav||document.querySelector('#hq-entry'))return
  const ar=document.documentElement.lang==='ar'
  const a=document.createElement('a')
- a.id='hq-entry';a.href='/hq/?lang='+(ar?'ar':'en');a.textContent=ar?'دخول المنصة ↗':'Workspace ↗'
+ a.id='hq-entry';a.href='/hq/?lang='+(ar?'ar':'en');a.textContent=ar?'دخول المتطوعين':'Volunteers'
  a.style.cssText='color:#ffe099;white-space:nowrap;font-size:clamp(11px,1vw,14px);font-weight:700'
  nav.after(a)
+ const link=document.createElement('a');link.href='/chapter.html?guest='+ (ar?'ar':'en')
+ link.textContent=ar?'التسجيل والتطوع':'Register & volunteer'
+ link.style.cssText='position:fixed;bottom:18px;inset-inline-start:18px;z-index:1000;background:#ffbd38;color:#071729;padding:10px 18px;border-radius:25px;font:700 14px system-ui;box-shadow:0 5px 24px #0015'
+ link.id='iu-register';if(!document.getElementById(link.id))document.body.append(link)
 }
 window.addEventListener('load',()=>{inject();new MutationObserver(inject).observe(document.body,{childList:true,subtree:true})})
 fetch('/api/public').then(x=>x.json()).then(list=>{

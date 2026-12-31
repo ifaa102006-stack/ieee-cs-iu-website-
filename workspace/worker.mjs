@@ -1,5 +1,5 @@
 const json=(x,status=200)=>Response.json(x,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})
-const roles=['Founder','Chair','Vice Chair','Secretary','Treasurer','Team Leader','Team Member','Faculty Advisor','System Administrator','Member','Partner']
+const roles=['Founder','Chair','Vice Chair','Secretary','Treasurer','Team Leader','Team Member','Faculty Advisor','System Administrator']
 const kinds='project task meeting announcement goal file event money idea decision course ticket partner post complaint pulse plan ack absence chat skill leave mentor vote checkin reply rsvp enroll score availability content application rule badge lead agenda request link campaign'.split(' ')
 const restricted=['reminder','money','complaint','post','rule','score','badge','partner','link','campaign','decision','content']
 const children=['checkin','reply','rsvp','vote','enroll','ack']
@@ -9,7 +9,7 @@ function unpack(r){const u={id:r.id,email:r.email,...JSON.parse(r.profile)};if(u
 function rec(r){return {id:r.id,kind:r.kind,owner:r.owner,team:r.team,...JSON.parse(r.data),at:r.created,rev:r.updated}}
 function permit(u,p){return u.id==='owner'||u.rights?.includes(p)}
 const core=u=>u.id==='owner'||['Chair','Vice Chair','Secretary','Treasurer'].includes(u.role)
-const volunteer=u=>!['Member','Partner'].includes(u.role)
+const volunteer=u=>roles.includes(u.role)
 const lead=(u,t)=>u.role==='Team Leader'&&u.team===t
 function allowed(u,r,all){
  if(r.kind==='reminder')return r.to===u.id
@@ -30,6 +30,7 @@ function allowed(u,r,all){
  if(['event','post','course','announcement'].includes(r.kind)&&r.status==='draft')return r.owner===u.id||core(u)||lead(u,r.team)
  if(r.kind==='partner')return permit(u,'partner')||r.to===u.id
  if(r.kind==='chat'&&r.to)return r.owner===u.id||r.to===u.id
+ if(r.kind==='score'&&r.id.startsWith('assessment-'))return r.to===u.id||u.id==='owner'||lead(u,r.team)
  if(['score','badge'].includes(r.kind))return volunteer(u)
  if(r.kind==='skill')return r.owner===u.id||r.to===u.id||core(u)||lead(u,r.team)
  if(['course','event','announcement','post'].includes(r.kind)&&r.audience==='members'&&!manager(u,r.kind,r.team))return !!u.member&&['live','published'].includes(r.status)
@@ -57,6 +58,7 @@ async function api(req,env,path){
  if(req.method==='POST'&&(req.headers.get('origin')!==new URL(req.url).origin||req.headers.get('content-type')!==(path==='/api/attachment'?'application/octet-stream':'application/json')))return json({error:'origin'},403)
  const now=Date.now(),bad=(e='غير مخوّل لهذا الإجراء')=>json({error:e},403)
  const input=req.method==='POST'&&path!=='/api/attachment'?await req.json():{}
+ if(path==='/api/guest')return guest(req,sql,input,now)
  if(['login','activate','logout'].includes(input.action))return credentials(req,db,sql,input,now)
  const session=await sessionKey(req)
  let user=session?await sql('SELECT c.* FROM crew c JOIN local_sessions s ON c.id=s.person JOIN local_auth a ON a.person=c.id WHERE s.token=? AND s.expires>? AND s.revision=a.revision',session,now).first():null
@@ -72,12 +74,13 @@ async function api(req,env,path){
  const requirements=JSON.parse((await sql("SELECT data FROM flags WHERE name='requirements'").first())?.data||'[]')
  const eligible=u=>requirements.every(r=>r.team!=='*'&&r.team!==u.team||r.role!=='*'&&r.role!==u.role||(!r.cs||u.member)&&(!r.ieee||u.ieee&&(!u.ieeeExpiry||u.ieeeExpiry>=new Date(now+10800000).toISOString().slice(0,10))))
  if(!admin&&!eligible(me))return json({error:'راجع الإدارة لتحديث عضوية IEEE أو CS المطلوبة لفريقك أو منصبك.'},403)
- if(!me.active||me.role==='Member'&&!me.member)return json({error:'signin'},401)
+ if(!volunteer(me))return bad();if(!me.active)return json({error:'signin'},401)
  const crew=(await all('SELECT * FROM crew')).map(unpack)
  const raw=await all('SELECT * FROM entries ORDER BY created DESC'),records=raw.map(rec),map=new Map(records.map(r=>[r.id,r]))
  const locked=map.has('lock')
  if(locked&&!admin)return json({locked:true})
  const audit=(a,id)=>sql('INSERT INTO audit(actor,action,subject,at) VALUES(?,?,?,?)',me.id,a,id,now)
+ if(path==='/api/chapter')return chapter(sql,db,input,me,crew,records,audit,now)
  if(path==='/api/functions')return customFunctions(sql,db,req,input,me,audit)
  if(path==='/api/builder')return designAdmin(sql,db,req,input,me,audit)
  if(path==='/api/hq'&&req.method==='POST'&&input.action==='workspaceCheck')return changeWorkspaceCheck(sql,me,input)
@@ -192,7 +195,8 @@ async function api(req,env,path){
  if(!admin&&!permit(me,'copilot')||!env.AI||!volunteer(me))return bad()
  const prompt=plain(input.prompt);if(!prompt||prompt.length>1200||input.consent!==true)return bad('Provide a short non-confidential prompt and consent')
  const key='aiquota:'+new Date(now).toISOString().slice(0,10)
- const slot=await sql("INSERT INTO flags VALUES(?,'1') ON CONFLICT(name) DO UPDATE SET data=CAST(CAST(data AS INTEGER)+1 AS TEXT) WHERE CAST(data AS INTEGER)<8 RETURNING data",key).first()
+ const limit=(await configOf(sql)).ai; if(!limit)return bad('المساعد متوقف')
+ const slot=await sql("INSERT INTO flags VALUES(?,'1') ON CONFLICT(name) DO UPDATE SET data=CAST(CAST(data AS INTEGER)+1 AS TEXT) WHERE CAST(data AS INTEGER)<? RETURNING data",key,limit).first()
  if(!slot)return json({error:'Daily free AI limit reached. Use local drafting.'},429)
  try{const result=await env.AI.run('@cf/meta/llama-3.1-8b-instruct-fast',{messages:[{role:'system',content:'You assist a university computer society. Return only useful editable draft text in the requested language. Do not invent facts or claim any action was performed.'},{role:'user',content:prompt}],max_tokens:384,temperature:0.4});if(typeof result.response!=='string'||!result.response.trim())throw Error();return json({text:result.response.slice(0,6000)})}catch{return json({error:'Free AI is temporarily unavailable; use local drafting.'},503)}
  }
@@ -249,15 +253,16 @@ async function api(req,env,path){
  if(action==='reviewScore'&&permit(me,'score')){
  const candidate=crew.find(x=>x.id===id&&x.active&&volunteer(x))
  const w=JSON.parse((await sql("SELECT data FROM flags WHERE name='weights'").first())?.data||'[30,25,15,10,10,10]')
- if(!candidate||!Array.isArray(input.values)||input.values.length!==6||input.values.some(x=>!Number.isFinite(x)||x<0||x>100))return bad()
+ if(!candidate||!admin&&!lead(me,candidate.team)||!Array.isArray(input.values)||input.values.length!==6||input.values.some(x=>!Number.isFinite(x)||x<0||x>100))return bad()
  const total=Math.round(input.values.reduce((s,v,i)=>s+v*w[i]/100,0))
  const month=new Date(now+10800000).toISOString().slice(0,7)
  const key='assessment-'+id+'-'+month
  const item=Object.fromEntries(fields.map(f=>[f,'']))
- Object.assign(item,{title:'Monthly XP · '+month,to:id,status:'done',value:String(total)})
+ Object.assign(item,{values:input.values,title:'تقييم · '+month,to:id,status:'done',value:String(total)})
  await db.batch([sql("INSERT INTO entries VALUES(?,'score',?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated=excluded.updated",key,me.id,candidate.team,JSON.stringify(item),now,now),audit('reviewScore',key)])
  return json({ok:true})
  }
+ if(['invite','emailInvite'].includes(action)&&!crew.some(u=>u.id===id&&volunteer(u)))return bad()
  if(action==='emailInvite'&&admin&&id!=='owner'){
  const member=crew.find(u=>u.id===id&&u.active)
  const auth=await sql('SELECT invite,expires FROM local_auth WHERE person=?',id).first()
@@ -363,7 +368,7 @@ async function api(req,env,path){
  return res[0].meta.changes?json({ok:true}):bad('سبق تسجيل مشاركتك')
  }
  const r=map.get(id)
- if(!r||r.kind==='rule'||r.kind==='reminder'||id==='lock'||id==='policy'||!allowed(me,r,map)||children.includes(r.kind))return bad()
+ if(!r||id.startsWith('assessment-')||r.kind==='rule'||r.kind==='reminder'||id==='lock'||id==='policy'||!allowed(me,r,map)||children.includes(r.kind))return bad()
  const full=manager(me,r.kind,r.team),mine=r.owner===me.id
  if(action==='receipt'&&r.kind==='campaign'&&full&&r.status==='done'){
  if(r.date&&r.date>new Date(now+10800000).toISOString().slice(0,16))return bad('Campaign scheduled for a future date')
@@ -432,6 +437,10 @@ async function api(req,env,path){
  if(r.priority==='chair'&&!admin&&me.role!=='Chair')return bad('يلزم اعتماد الرئيس')
  }
  if(!content&&state==='published'||state==='live'&&!['meeting','event'].includes(r.kind))return bad()
+ if(['done','live','published'].includes(state)&&routes.includes(r.kind)){
+ const cfg=await configOf(sql)
+ if(cfg.flows[r.kind]?.length&&!(await reviewQueue(sql,cfg,[r],{id:'owner'},now)).some(v=>v.state==='approved'))return bad('يلزم اعتماد الطلب في مركز الموافقات أولاً')
+ }
  const data=JSON.parse(raw.find(x=>x.id===id).data);data.status=state
  const ops=[sql('UPDATE entries SET data=?,updated=? WHERE id=?',JSON.stringify(data),now,id),audit(state,id)]
  if(((r.kind==='decision'&&state==='done')||(r.kind==='event'&&state==='published'))&&(flows[r.kind]==='auto'||flows[r.kind]==='manual'&&r.tag==='project'&&admin))ops.push(projectOp(r))
@@ -474,7 +483,7 @@ export default {async scheduled(controller,env){const result=await dailyReminder
  const data=await account.json()
  if(!data.me||!volunteer(data.me)||data.exam||data.me.noAcademy)return json({},403)
  }
- if(path.startsWith('/api/'))return ['/api/hq','/api/public','/api/attachment','/api/site-copy','/api/site-design','/api/builder','/api/functions'].includes(path)?await api(req,env,path):json({},404)
+ if(path.startsWith('/api/'))return ['/api/hq','/api/guest','/api/chapter','/api/public','/api/attachment','/api/site-copy','/api/site-design','/api/builder','/api/functions'].includes(path)?await api(req,env,path):json({},404)
  if(/^\/(ar|en)\//.test(path)){const designed=await serveDesignPage(req,env,path);if(designed)return designed}
  if(path==='/hq'||path==='/hq/')path='/hq.html'
  if(path.endsWith('/'))path+='index.html'

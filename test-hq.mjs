@@ -15,8 +15,8 @@ const task={action:'create',kind:'task',title:'test',team:'A',to:'a'}
 await call('d',task)
 let id=(await call('a')).records[0].id
 assert.equal((await call('b')).records.length,0)
-assert.equal((await call('c')).records.length,0)
-assert.ok((await call('c')).community)
+await call('c',null,403)
+await call('owner',{action:'invite',id:'c'},403)
 assert.ok(!(await call('a')).community)
 await call('a',{action:'state',id,status:'review'})
 await call('a',{action:'state',id,status:'done'},403)
@@ -347,7 +347,7 @@ assert.equal((await call('owner')).workspaceDesign.modules.length,2)
 assert.equal((await call('d')).workspaceDesign.modules.length,2)
 assert.equal((await call('a')).workspaceDesign.modules.length,1)
 assert.equal((await call('b')).workspaceDesign.modules.length,1)
-assert.equal((await call('c')).workspaceDesign.modules,undefined)
+await call('c',null,403)
 await call('a',{action:'workspaceCheck',module:mod,item,checked:true})
 assert.equal((await call('a')).workspaceChecklist[mod+':'+item],true)
 assert.equal((await call('b')).workspaceChecklist[mod+':'+item],undefined)
@@ -410,3 +410,49 @@ await fn('b',fnA,null,403)
 const invalid=JSON.parse(JSON.stringify(fnConfig));invalid.apps[0].rules[0].target=fnA
 await design('owner','functions',{action:'save',rev:revokeDraft.draft.rev,config:invalid},400)
 console.log('PASS: custom functions, per-account CRUD and scopes, private draft, validated schemas, relations, conditional automation, permission revocation and stale edit protection')
+
+const portal=async(person,body,status=200,path='chapter')=>{
+ const headers={origin:'https://site.test','content-type':'application/json'}
+ if(person)Object.assign(headers,{'oai-authenticated-user-id':person,'oai-authenticated-user-email':person+'@test.org'})
+ const res=await worker.fetch(new Request('https://site.test/api/'+path,{method:body?'POST':'GET',headers,body:body?JSON.stringify(body):undefined}),env)
+ const result=await res.json()
+ assert.equal(res.status,status,JSON.stringify(result).slice(0,100))
+ return result
+}
+await portal('',null,401)
+await portal('c',null,403)
+for(const role of ['Member','Partner'])await call('owner',{action:'user',name:'Guest',email:'guest@sample.org',team:'A',role,active:true},403)
+const beforeCount=db.prepare('SELECT COUNT(*) n FROM crew').get().n
+const apply={target:'join',name:'Applicant',email:'applicant@test.org',answers:[]}
+await portal('',apply,200,'guest')
+await portal('',apply,200,'guest')
+assert.equal((await portal('owner')).guests.length,1)
+assert.equal((await portal('a')).guests.length,0)
+assert.equal(db.prepare('SELECT COUNT(*) n FROM crew').get().n,beforeCount)
+assert.ok(!(await call('b')).records.some(r=>r.id.startsWith('assessment-')))
+console.log('PASS guest registration, duplicate, volunteer-only identities and private assessment')
+const config=async body=>portal('owner',{action:'config',rev:(await portal('owner')).cfg.rev,...body})
+await config({section:'route',kind:'event',mode:'sequence',ids:['d','owner']})
+await call('owner',{action:'create',kind:'event',audience:'public',team:'*',title:'Chapter Test',count:'1'})
+const ev=(await portal('owner')).votes.find(v=>v.title==='Chapter Test')
+const publishEvent={action:'state',id:ev.id,status:'published'}
+await call('owner',publishEvent,403)
+const approval={action:'vote',id:ev.id,prefix:ev.prefix,rev:ev.rev,vote:'yes'}
+await portal('owner',approval,403)
+await portal('d',approval)
+const grant={section:'delegate',id:'a',kind:'event',from:Date.now()-100,until:Date.now()+60000}
+await config(grant)
+const delegation=(await portal('owner')).cfg.delegates[0]
+await config({section:'revoke',uid:delegation.uid})
+await portal('a',approval,403)
+await config(grant)
+await portal('a',approval)
+await call('owner',publishEvent)
+await portal('',{...apply,target:ev.id},200,'guest')
+await portal('',{...apply,target:ev.id,email:'second@example.org'},200,'guest')
+const attendees=(await portal('owner')).guests.filter(g=>g.target===ev.id)
+await portal('owner',{action:'guestState',key:attendees[0].key,status:'accepted'})
+await portal('owner',{action:'guestState',key:attendees[1].key,status:'accepted'},409)
+await config({section:'form',target:ev.id,questions:[],closed:true})
+await portal('',{...apply,target:ev.id},400,'guest')
+console.log('PASS ordered approvals, delegation, revocation, event admission, capacity and closure')
