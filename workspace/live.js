@@ -1,6 +1,6 @@
 const el=id=>document.getElementById(id), target=el('target'),feed=el('feed'),form=el('compose')
 const statusText=s=>el('state').textContent=s
-let data,stream,session,room,timer,refresh,epoch=0,busy=false
+let data,stream,session,room,timer,refresh,epoch=0,busy=false,lastInvite=0
 const links=new Map()
 async function request(path,body,keepalive=false){
  const r=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),keepalive}:{cache:'no-store'})
@@ -18,9 +18,28 @@ function display(){
  for(const r of list){
  const row=document.createElement('div'),meta=document.createElement('small')
  if(r.owner===data.me.id)row.className='mine'
- meta.textContent=nameOf(r.owner)+' · '+new Date(r.at).toLocaleString('ar-JO',{hour:'numeric',minute:'2-digit',month:'numeric',day:'numeric'})
+ meta.textContent=nameOf(r.owner)+(r.edited?' · معدّلة':'')+' · '+new Date(r.at).toLocaleString('ar-JO',{hour:'numeric',minute:'2-digit',month:'numeric',day:'numeric'})
  row.append(meta,document.createTextNode(r.title+(r.text?'\n'+r.text:'')))
- feed.append(row)
+ const tools=document.createElement('div')
+ tools.className='message-tools'
+ function action(text,fn){
+ const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=async()=>{
+ b.disabled=true
+ try{await fn();for(const {channel} of links.values())if(channel?.readyState==='open')channel.send('refresh');await sync()}catch(e){statusText(e.message)}finally{b.disabled=false}
+ };tools.append(b)
+ }
+ const replies=data.records.filter(a=>a.kind==='reply'&&a.parent===r.id).reverse()
+ for(const reply of replies){
+ const line=document.createElement('small');line.textContent='↳ '+nameOf(reply.owner)+' · '+reply.title;row.append(line)
+ }
+ action('رد',async()=>{const text=prompt('رد على '+nameOf(r.owner));if(text?.trim())await request('hq',{action:'create',kind:'reply',parent:r.id,title:text})})
+ for(const emoji of ['👍','❤️'])if(!replies.some(a=>a.owner===data.me.id&&a.title===emoji))action(emoji,()=>request('hq',{action:'create',kind:'reply',parent:r.id,title:emoji}))
+ if(r.owner===data.me.id){
+ action('تعديل',async()=>{const title=prompt('تعديل الرسالة',r.title);if(title?.trim()&&title!==r.title)await request('hq',{action:'editMessage',id:r.id,title,rev:r.rev})})
+ action('حذف',async()=>{if(confirm('حذف الرسالة؟'))await request('hq',{action:'remove',id:r.id})})
+ }
+ if(r.tag==='live-invite'&&r.owner!==data.me.id&&!session&&Date.now()-r.at<600000)action('خيارات الانضمام',async()=>{el('hint').scrollIntoView();el('audio').focus()})
+ row.append(tools);feed.append(row)
  }
  if(bottom)feed.scrollTop=feed.scrollHeight
 }
@@ -40,7 +59,13 @@ async function sync(){
  el('direct').hidden=el('video').hidden=el('audio').hidden=!data.callsEnabled||data.me.noVoice
  if(!session)statusText(choices.length?'المحادثات الخاصة وقنواتك · آخر 100 رسالة':'لا توجد محادثات متاحة بعد')
  display()
- }catch(e){statusText(e.message);if([401,403].includes(e.status)||e.status===200){hangup();el('app').hidden=true;clearInterval(refresh)}}finally{busy=false}
+ }catch(e){
+ if([401,403].includes(e.status)||e.status===200){
+ hangup();el('app').hidden=true;clearInterval(refresh);feed.replaceChildren();target.replaceChildren();form.reset();data=null
+ if(e.status===401){const link=document.querySelector('header a:last-child');link.textContent='تسجيل دخول المتطوعين ←';link.href='/hq/?return=live'}
+ }
+ statusText(e.message)
+ }finally{busy=false}
 }
 target.onchange=()=>{display();feed.scrollTop=feed.scrollHeight;form.reset()}
 el('sync').onclick=sync
@@ -75,7 +100,7 @@ function hangup(){
  epoch++;clearTimeout(timer)
  const previous=session
  if(previous)request('live',{op:'leave',target:room,session:previous},true).catch(()=>{})
- session=room=null
+ session=room=null;el('invite').disabled=true;lastInvite=0
  for(const id of links.keys())drop(id)
  stream?.getTracks().forEach(t=>t.stop());stream=null
  el('tiles').replaceChildren();el('call').hidden=true;el('hint').hidden=false
@@ -115,6 +140,7 @@ async function poll(gen,first=false){
  try{
  const state=await signal(first?'join':'poll')
  if(gen!==epoch)return
+ el('invite').disabled=Date.now()-lastInvite<60000
  for(const id of links.keys())if(!state.peers.some(p=>p.session===id))drop(id)
  for(const p of state.peers){
  const link=links.get(p.session)||peer(p),pc=link.pc
@@ -148,6 +174,15 @@ async function start(video){
  }catch{hangup();statusText('تأكد من السماح للمتصفح باستخدام الميكروفون والكاميرا')}
 }
 el('direct').onclick=()=>start(null);el('video').onclick=()=>start(true);el('audio').onclick=()=>start(false)
+el('invite').onclick=async()=>{
+ if(!session||!room||Date.now()-lastInvite<60000)return
+ const mode=stream.getVideoTracks().length?'فيديو':stream.getAudioTracks().length?'صوتي':'دردشة مباشرة'
+ const conversation=target.selectedOptions[0].textContent
+ if(!confirm('إرسال دعوة '+mode+' إلى '+conversation+'؟'))return
+ lastInvite=Date.now();el('invite').disabled=true
+ try{await request('hq',{action:'create',kind:'chat',tag:'live-invite',title:'دعوة اتصال · '+mode+' · افتح نفس المحادثة للانضمام',to:room});statusText('أُرسلت الدعوة');await sync()}
+ catch(e){statusText(e.message);lastInvite=0;el('invite').disabled=false}
+}
 el('leave').onclick=hangup
 el('mute').onclick=()=>{const t=stream.getAudioTracks()[0];t.enabled=!t.enabled;el('mute').textContent=t.enabled?'كتم الميكروفون':'تشغيل الميكروفون'}
 el('cam').onclick=()=>{const t=stream.getVideoTracks()[0];t.enabled=!t.enabled;el('cam').textContent=t.enabled?'إيقاف الكاميرا':'تشغيل الكاميرا'}

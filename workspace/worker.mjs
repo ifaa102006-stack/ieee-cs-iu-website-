@@ -393,6 +393,14 @@ async function api(req,env,path){
  const r=map.get(id)
  if(!r||id.startsWith('assessment-')||r.kind==='rule'||r.kind==='reminder'||id==='lock'||id==='policy'||!allowed(me,r,map)||children.includes(r.kind))return bad()
  const full=manager(me,r.kind,r.team),mine=r.owner===me.id
+ if(action==='editMessage'&&r.kind==='chat'&&mine){
+ const title=plain(input.title)
+ if(!title||r.rev!==input.rev)return bad('حدّث المحادثة قبل التعديل')
+ const changed=await sql("UPDATE entries SET data=json_set(data,'$.title',?,'$.edited',1),updated=? WHERE id=? AND updated=? RETURNING id",title,now,id,r.rev).first()
+ if(!changed)return bad()
+ await audit('editMessage',id).run()
+ return json({ok:true})
+ }
  if(action==='receipt'&&r.kind==='campaign'&&full&&r.status==='done'){
  if(r.date&&r.date>new Date(now+10800000).toISOString().slice(0,16))return bad('Campaign scheduled for a future date')
  const link=plain(input.link)

@@ -412,7 +412,8 @@ document.addEventListener('input',e=>{if(e.target.name==='query')search(e.target
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&M&&!modal.open){e.preventDefault();$('[data-act=search]').click()}})
 if(!new URLSearchParams(location.search).has('studio-preview')&&'serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js',{scope:'/hq/'}).catch(()=>{})
 ;(location.hash.startsWith('#activate=')?Promise.reject(Error('signin')):load()).then(()=>{
- if(workspacePreview)return; if(M&&qrAction())return; if(!M||localStorage.skipHQ||localStorage.welcome===today()||matchMedia('(prefers-reduced-motion: reduce)').matches)return
+ if(workspacePreview)return; if(M&&qrAction())return;
+ if(M&&new URLSearchParams(location.search).get('return')==='live'){location.replace('/live.html');return} if(!M||localStorage.skipHQ||localStorage.welcome===today()||matchMedia('(prefers-reduced-motion: reduce)').matches)return
  localStorage.welcome=today()
  const welcome=document.createElement('div')
  welcome.style.cssText='position:fixed;inset:0;background:radial-gradient(circle,#123b52,#071426);color:white;z-index:12;display:grid;place-content:center;text-align:center;gap:18px;animation:enter .45s'

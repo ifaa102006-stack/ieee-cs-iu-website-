@@ -552,3 +552,9 @@ for(const n of [1,0]){
  assert.equal(updated.automations.length,n);autoRecord=updated.record
 }
 console.log('PASS email validation and transition-only automation')
+await call('a',{action:'editMessage',id:voiceRow.id,title:'wrong sender',rev:voiceRow.rev},403)
+await call('d',{action:'editMessage',id:voiceRow.id,title:'updated message',rev:voiceRow.rev})
+assert.equal((await call('a')).records.find(x=>x.id===voiceRow.id).title,'updated message')
+await call('d',{action:'editMessage',id:voiceRow.id,title:'stale edit',rev:voiceRow.rev},403)
+await call('b',{action:'create',kind:'reply',parent:voiceRow.id,title:'unrelated'},403)
+console.log('PASS private chat sender-only edits, stale revision protection and scoped replies')
