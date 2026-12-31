@@ -165,6 +165,7 @@ function screenHTML(){
  case 'passport':return title+qrLink({person:M.id})+'<div class="pass"><div class="eyebrow">IEEE CS IU · MEMBER</div><h1>'+h(M.name)+'</h1><b>'+h(M.id.slice(0,8).toUpperCase())+' · '+T('عضوية معتمدة محلياً','Chapter approved')+'</b></div><div class="tools"><a class="button primary" href="'+h(D.community)+'" rel="noreferrer" target="_blank">WhatsApp ↗</a>'+go('course')+go('event')+'</div>'
  case 'audit':return title+card(D.audit.map(x=>'<div class="line">'+h(name(x.actor))+' · '+h(L(x.action))+'<small>'+h(new Date(x.at).toLocaleString())+'</small></div>').join('')||empty())
  case 'security':return title+btn('mfa',T('التحقق بخطوتين','Two-step verification'))+card(head('Emergency Lockdown',btn('lock',D.locked?T('إلغاء القفل','Unlock'):T('تجميد الوصول','Lock'),'','danger'))+'<p>'+T('يمنع وصول باقي الحسابات لبيانات المنصة لحين رفع القفل.','Blocks workspace access for all other accounts until unlocked.')+'</p>'+go('audit'))
+ case 'chat':return chatTools()+collection(page)
  case 'settings':return title+card(head(T('تفضيلات الإشعارات','Notification preferences'),btn('notificationPrefs',T('تخصيص','Customize')))+['tasks','messages','announcements'].map(k=>'<div class="line"><b class="grow">'+h(notificationLabel(k))+'</b>'+tag(D.notificationPrefs?.[k]===false?'OFF':'ON')+'</div>').join(''))+(D.pushKey&&D.local?card(head('Web Push',btn('testPush',T('اختبار','Test'))+btn('pushOn',T('تفعيل على الجهاز','Enable'))+btn('pushOff',T('إلغاء','Disable')))):'')+card(head(T('تنبيهات الجهاز أثناء فتح المنصة','Device alerts while workspace is open'),btn('alerts',localStorage.getItem(alertsKey())?'ON':'OFF')))+(admin?btn('policy',T('الغياب والامتحانات والنقاط','Attendance, exams & XP'),'','primary'):'')+card('<div class="tools">'+[['','Futuristic'],['light','Light'],['game','Gamified'],['pro','Professional']].map(([v,t])=>btn('theme',t,v)).join('')+'</div>'+input('intro','checkbox','yes',T('إيقاف الترحيب','Disable welcome')).replace('<input','<input '+(localStorage.skipHQ?'checked':''))+(D.local?btn('logout',T('خروج','Sign out'))+btn('revoke',T('تسجيل الخروج من جميع الأجهزة','Revoke all sessions'),M.id)+D.sessions.map(s=>'<p>'+h(s.agent)+' · '+h(new Date(s.created).toLocaleString())+'</p>').join(''):'<a class="button" href="/signout-with-chatgpt?return_to=/">Sign out</a>'))
  case 'inbox':return title+btn('refresh',T('تحديث','Refresh'))+card(list(R.filter(r=>r.to===M.id||r.kind==='announcement'&&r.status==='published'||r.kind==='reply'&&R.find(p=>p.id===r.parent)?.owner===M.id).slice(0,60)))
  case 'sim':return title+card('<form id="sim">'+input('fund','number',0,T('التمويل المتاح','Funding'))+input('fixed','number',0,T('التكاليف الثابتة','Fixed costs'))+input('cost','number',5,T('تكلفة المشارك','Per participant'))+input('count','number',100,T('عدد المشاركين','Participants'))+input('sponsor','number',100,T('قيمة باقة الرعاية','Sponsorship package'))+'</form><div id="result"></div>')
@@ -185,7 +186,7 @@ function add(k){
  if(k!=='availability')content+='<label>'+L('text')+'<textarea name="text" maxlength="3000"></textarea></label>'
  for(const f of defs[k].split(' ')){
  if(k==='event'&&f==='count')content+=input('count','number',0,T('عدد المقاعد (صفر لغير المحدود)','Capacity (0 for unlimited)'))
- else if(f==='to')content+=select('to',[['',k==='chat'?T('قناة التيم','Team channel'):'—'],...D.users.filter(u=>u.active!==false&&(k!=='task'||core||u.team===M.team)).map(u=>[u.id,u.name+' · '+u.team])],'',k==='complaint'?T('المشكو بحقه','Exclude subject'):k==='task'?T('المسؤول','Assignee'):L(f))
+ else if(f==='to')content+=select('to',[['',k==='chat'?T('قناة التيم','Team channel'):'—'],...(k==='chat'?(D.channels||[]).map(g=>['group:'+g.id,'# '+g.name]):[]),...D.users.filter(u=>u.active!==false&&(k!=='task'||core||u.team===M.team)).map(u=>[u.id,u.name+' · '+u.team])],'',k==='complaint'?T('المشكو بحقه','Exclude subject'):k==='task'?T('المسؤول','Assignee'):L(f))
  else if(f==='parent')content+=select(f,[['','—'],...rows('project').map(r=>[r.id,r.title])])
  else if(k==='decision'&&f==='tag')content+=select('tag',[['open',T('علني','Open')],['secret',T('مخفي عن المشاركين','Anonymous to voters')],['project',T('علني مع إنشاء مشروع باعتماد المالك','Open with project on owner approval')]],'open',L('vote'))
  else if(k==='decision'&&f==='priority')content+=select('priority',[['normal',T('المخوّلون','Approvers')],['chair',T('الرئيس فقط','Chair only')]],'normal',T('الاعتماد','Approval'))
@@ -215,6 +216,7 @@ function detail(id){
  else if(r.kind==='meeting'&&full)states=['live','closed','open']
  else if(full)states=['open','progress','review','done','rejected']
  else if(r.kind==='task'&&r.to===M.id&&!done(r))states=['progress','review']
+ if(r.kind==='chat')html+=(r.channelTitle?'<p># '+h(r.channelTitle)+'</p>':'')+chatMedia(r)
  if(r.kind==='campaign'&&r.date&&r.status==='done')html+=btn('calendar',T('أضف موعد النشر للتقويم','Add publishing date to calendar'),id)
  if(r.kind==='task'&&r.deadline||r.kind==='campaign'&&r.date)html+=btn('calendar',T('تذكير في تقويم الهاتف','Calendar reminder'),r.id)
  if(r.kind==='campaign'){
@@ -278,6 +280,26 @@ document.addEventListener('click',async e=>{
  const {act,id}=b.dataset
  try{
  switch(act){
+ case 'openGroup':{
+ const g=D.channels.find(c=>c.id===id);if(!g)break
+ dialog('# '+h(g.name),'<div style="overflow:auto;max-height:45vh">'+rows('chat').filter(r=>r.channel===id).map(r=>'<small>'+h(name(r.owner))+'</small>'+line(r)).join('')+'</div><textarea required maxlength="3000" name="body" placeholder="رسالة"></textarea>',async x=>{await api({action:'create',kind:'chat',title:x.body,to:'group:'+id});modal.close();await load();document.querySelector('[data-act="openGroup"][data-id="'+id+'"]')?.click()})
+ break}
+ case 'recordNote':await recordNote(id);break
+ case 'fromChat':{
+ const message=R.find(r=>r.id===id&&r.kind==='chat')
+ if(message&&create('task')){
+ add('task');modal.querySelector('[name=title]').value=message.title
+ const note=modal.querySelector('[name=text]');if(note)note.value=message.text||''
+ }
+ break}
+ case 'saveChat':{
+ const k='mark:'+M.id+':'+id
+ if(localStorage.getItem(k))localStorage.removeItem(k);else localStorage.setItem(k,'1')
+ modal.close();render();break}
+ case 'chatSearch':{
+ dialog(L('chat'),'<input id="chatTerm" type="search"><div id="chatHits"></div>')
+ $('#chatTerm').oninput=e=>$('#chatHits').innerHTML=rows('chat').filter(r=>(r.title+' '+r.text+' '+name(r.owner)).toLowerCase().includes(e.target.value.toLowerCase())).slice(0,50).map(line).join('')
+ break}
  case 'requirements':requirementsUI();break
  case 'portfolio':portfolioUI();break
  case 'shareCampaign':{
@@ -500,10 +522,10 @@ function mfaForm(){
 function mineRecord(r){return r.owner===M.id||r.kind==='task'&&r.to===M.id}
 function vault(r,write){
  const files=D.attachments.filter(x=>x.parent===r.id)
- return '<div style="margin-block:16px">'+head(T('الملفات','Files'))+files.map((x,i)=>'<div class="line"><a class="grow" href="/api/attachment?parent='+encodeURIComponent(r.id)+'&v='+encodeURIComponent(x.id)+'" download>'+h(x.name)+' ↓<br><small>'+new Date(x.created).toLocaleString()+'</small></a>'+(write&&i?btn('restoreFile',T('استعادة','Restore'),r.id+'|'+x.id):'')+'</div>').join('')+(write?'<input type="file" id="attach" accept=".pdf,.png,.jpeg,.jpg,.webp,.docx,.pptx,.xlsx,.csv,.txt,.zip">'+btn('upload',T('رفع ملف','Upload'),r.id)+' <small>10 MB</small>':'')+'</div>'
+ return '<div style="margin-block:16px">'+head(T('الملفات','Files'))+files.map((x,i)=>'<div class="line"><a class="grow" href="/api/attachment?parent='+encodeURIComponent(r.id)+'&v='+encodeURIComponent(x.id)+'" download>'+h(x.name)+' ↓<br><small>'+new Date(x.created).toLocaleString()+'</small></a>'+(write&&i?btn('restoreFile',T('استعادة','Restore'),r.id+'|'+x.id):'')+'</div>').join('')+(write?'<input type="file" id="attach" accept=".pdf,.png,.jpeg,.jpg,.webp,.docx,.pptx,.xlsx,.csv,.txt,.zip,.mp4,.webm,.m4a,.ogg">'+btn('upload',T('رفع ملف','Upload'),r.id)+' <small>10 MB</small>':'')+'</div>'
 }
-async function transfer(id,v=''){
- const file=$('#attach')?.files[0]
+async function transfer(id,v='',clip){
+ const file=clip||$('#attach')?.files[0]
  if(!v&&!file)throw Error(T('اختر ملف','Choose a file'))
  if(!v&&file.size>10485760)throw Error('10 MB')
  const res=await fetch('/api/attachment?'+new URLSearchParams({parent:id,name:file?.name||'',v}),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:v?null:file})
@@ -747,4 +769,52 @@ function draftLocal(){
  finally{session?.destroy()}
  })
  modal.querySelector('form button[type=submit],form button:not([type])').textContent=T('إنشاء مسودة','Draft')
+}
+
+function chatMedia(r){
+ const clips=D.attachments.filter(a=>a.parent===r.id&&/\.(webm|m4a|mp4|ogg)$/i.test(a.name))
+ const players=clips.map(a=>{
+ const el=/\.mp4$/i.test(a.name)?'video':'audio'
+ return '<'+el+' style="display:block;width:100%;max-height:320px" controls preload="none" src="/api/attachment?parent='+encodeURIComponent(r.id)+'&amp;v='+encodeURIComponent(a.id)+'&amp;play=1"></'+el+'>'
+ }).join('')
+ return '<div class="tools">'+(create('task')?btn('fromChat',T('تحويل إلى مهمة','Create task'),r.id):'')+(r.owner===M.id&&!M.noVoice&&window.MediaRecorder?btn('recordNote',T('تسجيل صوتي','Voice note'),r.id):'')+btn('saveChat',T('حفظ على الجهاز','Bookmark'),r.id)+'</div><div id="noteBox"></div>'+players
+}
+async function recordNote(id){
+ const area=$('#noteBox')
+ if(!area||area.childNodes.length||M.noVoice||workspacePreview)return
+ const audioType=['audio/webm','audio/mp4','audio/ogg'].find(t=>MediaRecorder.isTypeSupported(t))
+ if(!audioType)throw Error('Audio recording unavailable')
+ area.textContent='…'
+ const stream=await navigator.mediaDevices.getUserMedia({audio:true}).catch(e=>{area.textContent='';throw e})
+ const release=()=>stream.getTracks().forEach(track=>track.stop())
+ if(!modal.open||!area.isConnected){release();return}
+ let recorder
+ try{recorder=new MediaRecorder(stream,{mimeType:audioType,audioBitsPerSecond:48000})}catch(e){release();area.textContent='';throw e}
+ const chunks=[]
+ recorder.ondataavailable=e=>chunks.push(e.data)
+ const stop=()=>{if(recorder.state==='recording')recorder.stop();release()}
+ const timeout=setTimeout(stop,60000)
+ modal.addEventListener('close',stop,{once:true})
+ area.innerHTML='<button type="button" class="danger">'+T('إيقاف التسجيل · دقيقة كحد أقصى','Stop recording · max 60s')+'</button>'
+ area.firstChild.onclick=stop
+ recorder.onstop=()=>{
+ clearTimeout(timeout);release()
+ if(!area.isConnected||!modal.open)return
+ const file=new File(chunks,'voice.'+(audioType==='audio/mp4'?'m4a':audioType.split('/')[1]),{type:audioType})
+ const url=URL.createObjectURL(file)
+ area.innerHTML='<audio style="max-width:100%" controls></audio><button type="button">'+T('إرسال التسجيل','Send recording')+'</button><button type="button">'+T('إلغاء','Cancel')+'</button>'
+ area.firstChild.src=url
+ const cancel=()=>{URL.revokeObjectURL(url);area.replaceChildren()}
+ modal.addEventListener('close',cancel,{once:true})
+ area.lastChild.onclick=cancel
+ area.querySelector('button').onclick=async e=>{
+ e.target.disabled=true
+ try{await transfer(id,'',file);cancel()}catch(err){toast(err.message);e.target.disabled=false}
+ }
+ }
+ try{recorder.start()}catch(e){clearTimeout(timeout);release();area.textContent='';throw e}
+}
+function chatTools(){
+ const marked=rows('chat').filter(r=>localStorage.getItem('mark:'+M.id+':'+r.id))
+ return '<div class="tools">'+(D.channels||[]).map(g=>btn('openGroup','# '+h(g.name),g.id)).join('')+btn('refresh',T('تحديث','Refresh'))+btn('chatSearch',T('بحث في الرسائل','Search chat'))+'</div>'+(marked.length?'<details><summary>'+T('الرسائل المحفوظة','Bookmarks')+'</summary>'+marked.map(line).join('')+'</details>':'')
 }

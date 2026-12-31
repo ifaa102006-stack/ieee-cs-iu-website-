@@ -28,10 +28,12 @@ function registration(){
  target.onchange()
 }
 function render(){
- if(guest)return registration()
+ if(guest&&location.hash==='#cup'){main.innerHTML=matches(data.cup);nav.innerHTML='<a href="#register">التسجيل</a>';return}
+ if(guest){registration();if(data.cup)nav.innerHTML+='<a href="#cup">النتائج</a>';return}
  const {people,cfg,owner,votes,guests}=data
  const who=id=>people.find(p=>p.id===id)?.name||id
- nav.innerHTML='<a href="/hq/">مساحة العمل</a><a href="#reviews">الموافقات</a><a href="#rank">الإنجازات</a>'+(owner?'<a href="#studio">الاستوديو</a><a href="#guests">التسجيلات</a>':'')
+ nav.innerHTML='<a href="/hq/">مساحة العمل</a><a href="#reviews">الموافقات</a><a href="#rank">الإنجازات</a>'+(owner?'<a href="#studio">الاستوديو</a><a href="#guests">التسجيلات</a><a href="#cup">المسابقات</a>':'')
+ if(owner&&location.hash==='#cup')return cupStudio()
  if(location.hash==='#rank')return ranking()
  if(owner&&location.hash==='#studio')return studio()
  if(owner&&location.hash==='#guests'){
@@ -60,8 +62,10 @@ function studio(){
  main.innerHTML='<small>CS STUDIO</small><h1>إعدادات الفرع</h1><nav><a href="/builder.html">الموقع</a><a href="/workspace-studio.html">مساحة العمل</a><a href="/function-studio.html">الوظائف</a></nav><section>'+
  '<form id="form"><h2>نماذج التسجيل</h2>'+pick('target',[['join','التطوع'],...events.map(e=>[e.id,e.title])])+'<p>سؤال إلزامي في كل سطر، حتى 12 سؤالاً. يظهر الحدث بعد نشره للعامة.</p><textarea rows="5" name="questions"></textarea><label><input type="checkbox" name="closed"> إغلاق التسجيل</label>'+btn('حفظ النموذج')+'</form>'+
  '<form id="route"><h2>مسارات الموافقة</h2>'+pick('kind',types)+pick('mode',[['sequence','بالتسلسل'],['all','الجميع بالتوازي'],['any','شخص واحد'],['majority','الأغلبية']])+'<p>أضف المراجعين بالترتيب. مسار فارغ يلغي المراجعة الإضافية.</p><div id="steps"></div><button type="button" class="secondary" id="add">أضف مراجعاً</button> '+btn('حفظ المسار')+'</form>'+
- '<form id="delegate"><h2>تفويض موافقة الرئيس</h2>'+pick('kind',types)+pick('id',users.filter(([id])=>id!=='owner'))+label('من · توقيت جهازك',inp('from','datetime-local'))+label('إلى',inp('until','datetime-local'))+btn('تفويض')+cfg.delegates.map(d=>'<hr>'+h(people.find(u=>u.id===d.id)?.name)+' · '+names[d.kind]+'<p>'+new Date(d.from).toLocaleString()+' — '+new Date(d.until).toLocaleString()+'</p><button type="button" data-revoke="'+h(d.uid)+'">إلغاء التفويض</button>').join('')+'</form>'+
+ '<form id="delegate"><h2>تفويض موافقة الرئيس</h2>'+pick('kind',types)+pick('id',users.filter(([id])=>id!=='owner'))+label('من · توقيت جهازك',inp('from','datetime-local'))+label('إلى',inp('until','datetime-local'))+btn('تفويض')+cfg.delegates.map(d=>'<hr>'+h(people.find(u=>u.id===d.id)?.name)+' · '+h(d.right||names[d.kind])+'<p>'+new Date(d.from).toLocaleString()+' — '+new Date(d.until).toLocaleString()+'</p><button type="button" data-revoke="'+h(d.uid)+'">إلغاء التفويض</button>').join('')+'</form>'+
  '<form id="limits"><h2>المستويات ومساعد الكتابة</h2>'+label('حدود المستويات بالترتيب',inp('levels','text',cfg.levels.join(', ')))+label('طلبات الذكاء الاصطناعي اليومية للفرع من 0 إلى 8، صفر للإيقاف',inp('ai','number',cfg.ai))+'<p>امنح صلاحية المساعد من إدارة الأشخاص داخل مساحة العمل.</p>'+btn('حفظ')+'</form></section>'
+ $('section').insertAdjacentHTML('beforeend','<form id="grant"><h2>تفويض صلاحية تشغيلية</h2>'+label('المتطوع',pick('id',users.filter(([id])=>id!=='owner')))+label('الصلاحية',pick('right',data.temporaryRights.map(r=>[r,r])))+label('من · توقيت جهازك',inp('from','datetime-local'))+label('إلى',inp('until','datetime-local'))+'<p>تسري نفس حدود الصلاحية الأصلية. راجع صلاحيات النشر والمالية قبل منحها. للإلغاء استخدم قائمة التفويضات.</p>'+btn('منح الصلاحية')+'</form><form id="channel"><h2>قناة محادثة خاصة</h2>'+label('اسم القناة',inp('name'))+users.map(([id,name])=>'<label><input name="people" value="'+h(id)+'" type="checkbox"> '+h(name)+'</label>').join('')+btn('إنشاء القناة')+'<p>اختر نفسك أيضاً إذا أردت المشاركة. الأرشفة توقف الرسائل الجديدة وتبقي السجل لأعضاء القناة.</p>'+(cfg.channels||[]).map(c=>'<hr>'+h(c.name)+' <button type="button" data-archive="'+h(c.id)+'">أرشفة</button>').join('')+'</form>')
+ for(const b of document.querySelectorAll('[data-archive]'))b.onclick=()=>update({action:'config',section:'archive',uid:b.dataset.archive})
  const target=$('#form [name=target]'),kind=$('#route [name=kind]')
  target.onchange=()=>{const f=cfg.forms[target.value];$('[name=questions]').value=f?.questions.join('\n')||'';$('[name=closed]').checked=!!f?.closed}
  function add(id){const div=document.createElement('div');div.innerHTML=pick('person',users,id)+'<button type="button" class="secondary">إزالة</button>';div.lastChild.onclick=()=>div.remove();$('#steps').append(div)}
@@ -76,13 +80,36 @@ document.onsubmit=async e=>{
  e.preventDefault()
  const f=e.target,b=e.submitter,d=new FormData(f),x=Object.fromEntries(d)
  if(guest){b.disabled=true;try{await api({...x,answers:d.getAll('answer')});main.textContent=T('شكراً، تم استلام طلبك للمراجعة.','Thank you. Your request was received for review.')}catch(err){notice(err.message);b.disabled=false}return}
+ if(f.dataset.game!==undefined){
+ if(confirm('تثبيت النتيجة ونقل الفائز تلقائياً للجولة التالية؟'))await update({action:'cup',op:'score',index:+f.dataset.game,a:+x.a,b:+x.b,rev:data.cup.rev})
+ return
+ }
+ if(['draw','toggle','timer'].includes(f.id)){
+ if(f.id==='draw'&&data.cup&&!confirm('سيتم استبدال البطولة السابقة. متابعة؟'))return
+ return update({action:'cup',op:f.id,rev:data.cup?.rev,name:x.name,teams:x.teams?.split('\n'),bank:x.bank,index:+x.index,seconds:+x.seconds})
+ }
  if(f.dataset.key)return update({action:'guestState',key:f.dataset.key,status:x.status})
  if(f.dataset.i!=null){const v=data.votes[f.dataset.i];return update({action:'vote',id:v.id,prefix:v.prefix,rev:v.rev,note:x.note,vote:b.value})}
  if(f.id==='route')x.ids=d.getAll('person')
  if(f.id==='limits'){x.levels=x.levels.split(/[,،]/).map(Number);x.ai=+x.ai}
  if(f.id==='form')x.questions=x.questions.trim().split('\n')
- if(f.id==='delegate'){x.from=Date.parse(x.from);x.until=Date.parse(x.until)}
+ if(f.id==='channel')x.ids=d.getAll('people')
+ if(f.id==='delegate'||f.id==='grant'){x.from=Date.parse(x.from);x.until=Date.parse(x.until)}
  return update({...x,action:'config',section:f.id})
 }
 window.onhashchange=()=>update()
 update()
+
+function matches(c){
+ if(!c)return '<p>لا توجد بطولة معروضة الآن</p>'
+ return '<h1>'+h(c.name)+'</h1>'+(c.champion?'<article>🏆 <b>'+h(c.champion)+'</b></article>':'')+(c.question?'<article><h2>'+h(c.question)+'</h2><b id="seconds"></b></article>':'')+c.rounds.map((round,i)=>'<h2>الجولة '+(i+1)+'</h2><section>'+round.map((g,j)=>'<article><b>'+h(g.teams.join('  ×  '))+'</b><p>'+(g.score?g.score.join(' – '):'')+(g.winner?' · الفائز '+h(g.winner):'')+'</p>'+(!guest&&!g.winner?'<form data-game="'+j+'">'+label(g.teams[0],inp('a','number',0))+label(g.teams[1],inp('b','number',0))+btn('تثبيت النتيجة')+'</form>':'')+'</article>').join('')+'</section>').join('')
+}
+function cupStudio(){
+ const c=data.cup
+ main.innerHTML=(c?matches(c)+'<form id="toggle">'+btn(c.live?'إخفاء عن الجمهور':'نشر النتائج للجمهور')+' <a href="/chapter.html?guest=ar#cup" target="_blank">شاشة الجمهور ↗</a></form>'+(c.questions.length?'<form id="timer">'+pick('index',c.questions.map((q,i)=>[i,q]))+label('مدة السؤال بالثواني',inp('seconds','number',30))+btn('عرض السؤال وبدء المؤقت')+'</form>':''):'')+(!c?.live?'<form id="draw"><h2>قرعة إقصائية جديدة</h2>'+label('اسم البطولة',inp('name'))+label('أسماء الفرق العلنية، كل فريق بسطر، من 2 حتى 64','<textarea required name="teams" rows="6"></textarea>')+label('بنك الأسئلة بدون إجابات، سؤال بسطر','<textarea name="bank" rows="5"></textarea>')+btn('إجراء القرعة')+'</form>':'')
+}
+setInterval(()=>{
+ if(!$('#seconds'))return
+ $('#seconds').textContent=Math.max(0,Math.ceil((data.cup.end-Date.now())/1000))+' s'
+},500)
+setInterval(()=>{if(guest&&location.hash==='#cup'&&!document.hidden)update()},15000)

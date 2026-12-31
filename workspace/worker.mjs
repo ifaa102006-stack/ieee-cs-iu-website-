@@ -29,6 +29,7 @@ function allowed(u,r,all){
  if(['post','event','course','announcement'].includes(r.kind)&&permit(u,'publish'))return true
  if(['event','post','course','announcement'].includes(r.kind)&&r.status==='draft')return r.owner===u.id||core(u)||lead(u,r.team)
  if(r.kind==='partner')return permit(u,'partner')||r.to===u.id
+ if(r.kind==='chat'&&r.channel)return Array.isArray(r.participants)&&r.participants.includes(u.id)
  if(r.kind==='chat'&&r.to)return r.owner===u.id||r.to===u.id
  if(r.kind==='score'&&r.id.startsWith('assessment-'))return r.to===u.id||u.id==='owner'||lead(u,r.team)
  if(['score','badge'].includes(r.kind))return volunteer(u)
@@ -75,11 +76,15 @@ async function api(req,env,path){
  const eligible=u=>requirements.every(r=>r.team!=='*'&&r.team!==u.team||r.role!=='*'&&r.role!==u.role||(!r.cs||u.member)&&(!r.ieee||u.ieee&&(!u.ieeeExpiry||u.ieeeExpiry>=new Date(now+10800000).toISOString().slice(0,10))))
  if(!admin&&!eligible(me))return json({error:'راجع الإدارة لتحديث عضوية IEEE أو CS المطلوبة لفريقك أو منصبك.'},403)
  if(!volunteer(me))return bad();if(!me.active)return json({error:'signin'},401)
+ const cc=await configOf(sql)
+ const grants=cc.delegates.filter(d=>d.id===me.id&&d.right&&temporaryRights.includes(d.right)&&d.from<=now&&now<d.until)
+ if(grants.length)me.rights=[...new Set([...(me.rights||[]),...grants.map(d=>d.right)])]
+ const channels=(cc.channels||[]).filter(c=>c.ids.includes(me.id))
  const crew=(await all('SELECT * FROM crew')).map(unpack)
  const raw=await all('SELECT * FROM entries ORDER BY created DESC'),records=raw.map(rec),map=new Map(records.map(r=>[r.id,r]))
  const locked=map.has('lock')
  if(locked&&!admin)return json({locked:true})
- const audit=(a,id)=>sql('INSERT INTO audit(actor,action,subject,at) VALUES(?,?,?,?)',me.id,a,id,now)
+ const audit=(a,id)=>sql('INSERT INTO audit(actor,action,subject,at) VALUES(?,?,?,?)',me.id,grants.length?'delegated:'+a:a,id,now)
  if(path==='/api/chapter')return chapter(sql,db,input,me,crew,records,audit,now)
  if(path==='/api/functions')return customFunctions(sql,db,req,input,me,audit)
  if(path==='/api/builder')return designAdmin(sql,db,req,input,me,audit)
@@ -107,6 +112,8 @@ async function api(req,env,path){
  if(!item)return bad()
  const obj=await env.BUCKET.get('vault/'+item.id)
  if(!obj)return bad()
+ const media=({webm:'audio/webm',m4a:'audio/mp4',ogg:'audio/ogg',mp4:'video/mp4'})[item.name.split('.').pop().toLowerCase()]
+ if(parent.kind==='chat'&&params.get('play')==='1'&&typeof media==='string')return new Response(obj.body,{headers:{'Content-Type':media,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox"}})
  return new Response(obj.body,{headers:{'Content-Type':'application/octet-stream','Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(item.name),'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox"}})
  }
  if(req.method!=='POST'||!(manager(me,parent.kind,parent.team)||parent.owner===me.id||parent.kind==='task'&&parent.to===me.id))return bad()
@@ -121,7 +128,8 @@ async function api(req,env,path){
  await env.BUCKET.put('vault/'+id,obj.body)
  }else{
  const limit=10*1024*1024
- if(!name||!Number(req.headers.get('Content-Length'))||Number(req.headers.get('Content-Length'))>limit||!/[.](pdf|png|jpe?g|webp|docx|pptx|xlsx|csv|txt|zip)$/i.test(name))return bad('تحقق من صيغة الملف وحجمه حتى 10 MB')
+ if(/\.(webm|m4a|ogg|mp4)$/i.test(name)&&(parent.kind!=='chat'||me.noVoice||parent.owner!==me.id))return bad()
+ if(!name||!Number(req.headers.get('Content-Length'))||Number(req.headers.get('Content-Length'))>limit||!/[.](pdf|png|jpe?g|webp|docx|pptx|xlsx|csv|txt|zip|webm|ogg|m4a|mp4)$/i.test(name))return bad('تحقق من صيغة الملف وحجمه حتى 10 MB')
  const bytes=await req.arrayBuffer()
  size=bytes.byteLength
  if(!size||size>limit)return bad()
@@ -226,7 +234,7 @@ async function api(req,env,path){
  const weights=JSON.parse((await sql("SELECT data FROM flags WHERE name='weights'").first())?.data||'[30,25,15,10,10,10]')
  const integrations=admin||permit(me,'copilot')?{freeAI:!!env.AI,ai:admin&&!!(env.OPENAI_API_KEY&&env.OPENAI_MODEL),mail:admin&&!!(env.RESEND_API_KEY&&env.MAIL_FROM)}:{}
  const workspaceDesign=await workspaceLive(sql,me),workspaceChecklist=await workspaceChecks(sql,me,workspaceDesign)
- return json({me,workspaceDesign,workspaceChecklist,notificationPrefs:await notificationPrefs(me.id),pushKey:env.pushKey||null,portfolios,requirements:admin?requirements:[],arena,flows:admin?flows:null,automationStatus:admin?await pref('automation:last',null):null,users,weights,siteCopy,integrations,attachments,progress,sessions,mfa,local,records:view,locked,roles,exam:!!exam,policy:{end:policy.end,team:policy.team,limit:policy.value,bonus:policy.amount},community:me.member?(env.CS_COMMUNITY_URL||null):null,pulse:core(me)&&pulse.length>=5?{count:pulse.length,avg:(pulse.reduce((a,r)=>a+Number(r.value),0)/pulse.length).toFixed(1)}:null,audit:admin?await all('SELECT * FROM audit ORDER BY id DESC LIMIT 100'):[]})
+ return json({me,channels:channels.map(({id,name})=>({id,name})),workspaceDesign,workspaceChecklist,notificationPrefs:await notificationPrefs(me.id),pushKey:env.pushKey||null,portfolios,requirements:admin?requirements:[],arena,flows:admin?flows:null,automationStatus:admin?await pref('automation:last',null):null,users,weights,siteCopy,integrations,attachments,progress,sessions,mfa,local,records:view,locked,roles,exam:!!exam,policy:{end:policy.end,team:policy.team,limit:policy.value,bonus:policy.amount},community:me.member?(env.CS_COMMUNITY_URL||null):null,pulse:core(me)&&pulse.length>=5?{count:pulse.length,avg:(pulse.reduce((a,r)=>a+Number(r.value),0)/pulse.length).toFixed(1)}:null,audit:admin?await all('SELECT * FROM audit ORDER BY id DESC LIMIT 100'):[]})
  }
  if(req.method!=='POST')return bad()
  const id=plain(input.id),action=input.action
@@ -323,7 +331,7 @@ async function api(req,env,path){
  let t=plain(input.team)||me.team,key=crypto.randomUUID()
  if(k==='event'&&d.count&&(!Number.isInteger(+d.count)||+d.count<0))return bad('أدخل عدداً صحيحاً للمقاعد')
  if(k==='reminder'||!kinds.includes(k)||['rule','application','content','agenda','mentor','lead'].includes(k)||!d.title||d.url&&!/^https:\/\//i.test(d.url))return bad('تحقق من العنوان والرابط')
- if(d.to&&!crew.some(u=>u.id===d.to&&u.active))return bad()
+ if(d.to&&!(k==='chat'&&d.to.startsWith('group:'))&&!crew.some(u=>u.id===d.to&&u.active&&volunteer(u)))return bad()
  if(children.includes(k)){
  const p=map.get(d.parent)
  if(!p||['rule','complaint','pulse'].includes(p.kind)||children.includes(p.kind)||!allowed(me,p,map)||k!=='reply'&&!( {ack:['announcement'],vote:['idea','decision'],checkin:['meeting','event'],rsvp:['event','meeting'],enroll:['course']}[k].includes(p.kind)))return bad()
@@ -349,6 +357,10 @@ async function api(req,env,path){
  if(k==='absence'&&!crew.some(u=>u.active&&u.id===d.to&&u.team===t))return bad('اختر عضواً من التيم نفسه')
  if(k==='task'&&(!d.to||!core(me)&&!crew.some(u=>u.id===d.to&&u.team===me.team)))return bad('اختار مسؤول من التيم')
  if(k==='chat'&&t==='core'&&!core(me))return bad()
+ if(k==='chat'&&d.to.startsWith('group:')){
+ const group=channels.find(g=>g.id===d.to.slice(6));if(!group)return bad()
+ Object.assign(d,{channel:group.id,channelTitle:group.name,participants:group.ids,to:''})
+ }
  if(k==='complaint'&&!crew.some(u=>u.active&&u.id!==d.to&&permit(u,'complaint')))return bad('لا يوجد مستلم مستقل مخوّل حالياً. تواصل مع المشرف الأكاديمي مباشرة.')
  if(k==='task'&&d.parent){
  const parent=map.get(d.parent)
@@ -492,6 +504,6 @@ export default {async scheduled(controller,env){const result=await dailyReminder
  const type=({html:'text/html;charset=utf-8',css:'text/css',js:'text/javascript',png:'image/png',woff2:'font/woff2',svg:'image/svg+xml',webmanifest:'application/manifest+json',jpeg:'image/jpeg',jpg:'image/jpeg',webp:'image/webp',json:'application/json'})[path.split('.').pop()]||'text/plain;charset=utf-8'
  const bytes=Uint8Array.from(atob(assets[path]),c=>c.charCodeAt(0))
  const body=new Response(bytes).body.pipeThrough(new DecompressionStream('gzip'))
- return new Response(body,{headers:{'Content-Type':type,'X-Content-Type-Options':'nosniff','Cache-Control':path.includes('/_next/')?'public,max-age=86400':'no-cache','Referrer-Policy':'no-referrer',...(path==='/lab.html'?{'Content-Security-Policy':"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; frame-ancestors 'none'",'Cache-Control':'private, no-store'}:{}),...((path==='/hq.html'||path==='/builder.html'||path==='/workspace-studio.html'||path==='/function-studio.html'||path==='/functions.html')?{'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'; frame-src 'self'; img-src 'self' data:"}:{})}})
+ return new Response(body,{headers:{'Content-Type':type,'X-Content-Type-Options':'nosniff','Cache-Control':path.includes('/_next/')?'public,max-age=86400':'no-cache','Referrer-Policy':'no-referrer',...(path==='/lab.html'?{'Content-Security-Policy':"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; frame-ancestors 'none'",'Cache-Control':'private, no-store'}:{}),...((path==='/chapter.html'||path==='/hq.html'||path==='/builder.html'||path==='/workspace-studio.html'||path==='/function-studio.html'||path==='/functions.html')?{'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'; frame-src 'self'; media-src 'self' blob:; img-src 'self' data:"}:{})}})
  }catch(e){return json({error:'تعذّر إتمام العملية. أعد المحاولة.'},500)}
 }}
