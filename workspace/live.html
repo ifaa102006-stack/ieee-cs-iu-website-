@@ -1,0 +1,11 @@
+<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>محادثات الفريق · CS IU</title><link rel="stylesheet" href="/chapter.css"><link rel="stylesheet" href="/live.css"><script defer src="/live.js"></script></head>
+<body><header><a href="/hq/"><img src="/brand/cs-iu-icon-512.png" alt=""> IEEE CS IU</a><a href="/hq/">العودة لمساحة العمل ←</a></header>
+<main><small>CS IU / TEAM CHAT</small><h1>محادثات الفريق</h1><p id="state" role="status">جارِ الاتصال…</p>
+<div id="app" hidden>
+<div class="bar"><select aria-label="المحادثة" id="target"></select><button id="direct" class="secondary">دردشة مباشرة</button><button id="audio">اتصال صوتي</button><button id="video">فيديو</button><button id="sync" class="secondary">تحديث</button></div>
+<p id="hint">اتفقوا على فتح نفس المحادثة والضغط على الاتصال. الاتصال المباشر قد يكشف عنوان الشبكة للمشاركين. ما في تسجيل للمكالمة.</p>
+<div id="call" hidden><p>مسار مباشر بين المشاركين. استخدم المغادرة لإنهاء الاتصال.</p><div class="bar"><button id="mute">كتم الميكروفون</button><button id="cam">إيقاف الكاميرا</button><button id="leave">مغادرة</button></div>
+<div id="tiles"></div></div>
+<div id="feed" aria-live="polite"></div>
+<form id="compose"><textarea placeholder="اكتب رسالة…" aria-label="الرسالة" maxlength="3000" required rows="2"></textarea><button>إرسال</button></form>
+</div></main></body></html>

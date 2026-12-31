@@ -22,7 +22,7 @@ async function openForm(id){if(!data)return;const n=++formVersion,currentApp=app
  else if(f.type==='choice')el='<select '+req+' name="'+name+'"><option value="">—</option>'+f.options.map(x=>'<option value="'+h(x)+'" '+(v===x?'selected':'')+'>'+h(x)+'</option>').join('')+'</select>'
  else if(f.type==='reference'){let options=[];try{const target=await api(f.target);options=target.rows.map(r=>[r.id,Object.values(r.values).find(x=>typeof x==='string'&&x)||r.id])}catch{}el='<select '+req+' name="'+name+'"><option value="">—</option>'+options.map(([id,t])=>'<option value="'+h(id)+'" '+(v===id?'selected':'')+'>'+h(t)+'</option>').join('')+'</select><small class="muted">'+T('فقط السجلات التي يمكنك الوصول إليها','Only records you may access')+'</small>'}
  else if(f.type==='checkbox')el='<input type="checkbox" name="'+name+'" '+(v===true?'checked':'')+'>'
- else el='<input name="'+name+'" type="'+(f.type==='number'?'number':f.type==='date'?'date':'text')+'" value="'+h(v)+'" '+req+' '+(f.type==='number'?'step="any"':'maxlength="250"')+'>'
+ else el='<input name="'+name+'" type="'+(['email','url','time','tel','number','date'].includes(f.type)?f.type:'text')+'" value="'+h(v)+'" '+req+' '+(f.type==='number'?'step="any"':'maxlength="250"')+'>'
  fields.push(label+el)
  }
  if(n!==formVersion||currentApp!==appId||!form.isConnected)return

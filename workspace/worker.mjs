@@ -80,6 +80,7 @@ async function api(req,env,path){
  const grants=cc.delegates.filter(d=>d.id===me.id&&d.right&&temporaryRights.includes(d.right)&&d.from<=now&&now<d.until)
  if(grants.length)me.rights=[...new Set([...(me.rights||[]),...grants.map(d=>d.right)])]
  const channels=(cc.channels||[]).filter(c=>c.ids.includes(me.id))
+ if(path==='/api/live')return liveRoom(sql,me,cc,channels,eligible,input,now)
  const crew=(await all('SELECT * FROM crew')).map(unpack)
  const raw=await all('SELECT * FROM entries ORDER BY created DESC'),records=raw.map(rec),map=new Map(records.map(r=>[r.id,r]))
  const locked=map.has('lock')
@@ -200,13 +201,23 @@ async function api(req,env,path){
  if(input.action==='runCampaignFlow'&&admin){const src=map.get(plain(input.id));if(!src||flows.eventCampaign!=='review'||src.kind!=='event'||src.status!=='published'||src.audience!=='public')return bad();await db.batch([campaignOp(src),audit('runCampaignFlow',src.id)]);return json({ok:true})}
  if(input.action==='runReminders'&&admin){if(flows.taskReminder!=='review'&&flows.taskReminder!=='auto')return bad();return json(await dailyReminders(env,now,true))}
  if(input.action==='aiDraft'){
- if(!admin&&!permit(me,'copilot')||!env.AI||!volunteer(me))return bad()
+ const schema=input.purpose==='schema'
+ if(schema&&(!admin||!cc.allowSchema))return bad('فعّل اقتراح الوظائف من الاستوديو')
+ if(!admin&&!permit(me,'copilot')&&!cc.aiAll||!env.AI||!volunteer(me))return bad('راجع صلاحية المساعد وربط Workers AI')
+ const guide=schema?'Return ONLY JSON with shape {"title":"short name","fields":[{"label":"name","type":"text","required":true}]}. Match the input language. Use 1 to 10 fields. Types: text, textarea, number, date, email, url, tel, time, checkbox. No code. No personal data.':('You assist a university computer society. Return only useful editable draft text in the requested language. Do not invent facts or claim any action was performed. '+(cc.guide||''))
  const prompt=plain(input.prompt);if(!prompt||prompt.length>1200||input.consent!==true)return bad('Provide a short non-confidential prompt and consent')
  const key='aiquota:'+new Date(now).toISOString().slice(0,10)
  const limit=(await configOf(sql)).ai; if(!limit)return bad('المساعد متوقف')
  const slot=await sql("INSERT INTO flags VALUES(?,'1') ON CONFLICT(name) DO UPDATE SET data=CAST(CAST(data AS INTEGER)+1 AS TEXT) WHERE CAST(data AS INTEGER)<? RETURNING data",key,limit).first()
  if(!slot)return json({error:'Daily free AI limit reached. Use local drafting.'},429)
- try{const result=await env.AI.run('@cf/meta/llama-3.1-8b-instruct-fast',{messages:[{role:'system',content:'You assist a university computer society. Return only useful editable draft text in the requested language. Do not invent facts or claim any action was performed.'},{role:'user',content:prompt}],max_tokens:384,temperature:0.4});if(typeof result.response!=='string'||!result.response.trim())throw Error();return json({text:result.response.slice(0,6000)})}catch{return json({error:'Free AI is temporarily unavailable; use local drafting.'},503)}
+ try{const result=await env.AI.run('@cf/meta/llama-3.1-8b-instruct-fast',{messages:[{role:'system',content:guide},{role:'user',content:prompt}],max_tokens:384,temperature:0.4});if(typeof result.response!=='string'||!result.response.trim())throw Error()
+ await audit(schema?'schemaDraft':'aiDraft','assistant').run()
+ if(schema){
+ const doc=JSON.parse(result.response.slice(result.response.indexOf('{'),result.response.lastIndexOf('}')+1))
+ if(!plain(doc.title)||!Array.isArray(doc.fields)||!doc.fields.length||doc.fields.length>10||doc.fields.some(f=>!plain(f?.label)||!fnTypes.includes(f.type)||['reference','choice'].includes(f.type)))throw Error()
+ return json({schema:{title:plain(doc.title).slice(0,100),fields:doc.fields.map(f=>({type:f.type,label:plain(f.label).slice(0,80),required:f.required===true}))}})
+ }
+ return json({text:result.response.slice(0,6000)})}catch{return json({error:'Free AI is temporarily unavailable; use local drafting.'},503)}
  }
  const projectOp=(source)=>sql("INSERT OR IGNORE INTO entries VALUES(?,'project',?,?,?,?,?)",'project-'+source.id,me.id,source.team,JSON.stringify({...Object.fromEntries(fields.map(f=>[f,''])),title:source.title,date:source.date,end:source.end,deadline:source.deadline,status:'open'}),now,now)
  if(input.action==='runFlow'&&admin){
@@ -234,7 +245,7 @@ async function api(req,env,path){
  const weights=JSON.parse((await sql("SELECT data FROM flags WHERE name='weights'").first())?.data||'[30,25,15,10,10,10]')
  const integrations=admin||permit(me,'copilot')?{freeAI:!!env.AI,ai:admin&&!!(env.OPENAI_API_KEY&&env.OPENAI_MODEL),mail:admin&&!!(env.RESEND_API_KEY&&env.MAIL_FROM)}:{}
  const workspaceDesign=await workspaceLive(sql,me),workspaceChecklist=await workspaceChecks(sql,me,workspaceDesign)
- return json({me,channels:channels.map(({id,name})=>({id,name})),workspaceDesign,workspaceChecklist,notificationPrefs:await notificationPrefs(me.id),pushKey:env.pushKey||null,portfolios,requirements:admin?requirements:[],arena,flows:admin?flows:null,automationStatus:admin?await pref('automation:last',null):null,users,weights,siteCopy,integrations,attachments,progress,sessions,mfa,local,records:view,locked,roles,exam:!!exam,policy:{end:policy.end,team:policy.team,limit:policy.value,bonus:policy.amount},community:me.member?(env.CS_COMMUNITY_URL||null):null,pulse:core(me)&&pulse.length>=5?{count:pulse.length,avg:(pulse.reduce((a,r)=>a+Number(r.value),0)/pulse.length).toFixed(1)}:null,audit:admin?await all('SELECT * FROM audit ORDER BY id DESC LIMIT 100'):[]})
+ return json({me,assistant:!!(cc.ai&&env.AI&&(admin||cc.aiAll||permit(me,'copilot'))),callsEnabled:cc.calls!==false,channels:channels.map(({id,name})=>({id,name})),workspaceDesign,workspaceChecklist,notificationPrefs:await notificationPrefs(me.id),pushKey:env.pushKey||null,portfolios,requirements:admin?requirements:[],arena,flows:admin?flows:null,automationStatus:admin?await pref('automation:last',null):null,users,weights,siteCopy,integrations,attachments,progress,sessions,mfa,local,records:view,locked,roles,exam:!!exam,policy:{end:policy.end,team:policy.team,limit:policy.value,bonus:policy.amount},community:me.member?(env.CS_COMMUNITY_URL||null):null,pulse:core(me)&&pulse.length>=5?{count:pulse.length,avg:(pulse.reduce((a,r)=>a+Number(r.value),0)/pulse.length).toFixed(1)}:null,audit:admin?await all('SELECT * FROM audit ORDER BY id DESC LIMIT 100'):[]})
  }
  if(req.method!=='POST')return bad()
  const id=plain(input.id),action=input.action
@@ -434,6 +445,7 @@ async function api(req,env,path){
  }
  const state=plain(input.status)
  if(id.startsWith('reward-'))return bad()
+ if(r.kind==='meeting'&&state==='closed'&&(cc.flows.meeting||[]).length&&r.status!=='live'&&!(await reviewQueue(sql,cc,[r],{id:'owner'},now)).some(v=>v.state==='approved'))return bad('راجع مسار اعتماد الاجتماع')
  if(r.kind==='task'&&state==='done'&&records.some(x=>x.kind==='task'&&x.parent===id&&x.status!=='done'))return bad('أكمل المهام الفرعية أولاً')
  if(r.kind==='task'&&r.to===me.id&&state==='done'&&!admin)return bad()
  if(r.kind==='campaign'&&r.receipt)return bad('عدّل الحملة لإنشاء نسخة جديدة')
@@ -464,13 +476,28 @@ async function api(req,env,path){
  ops.push(sql("INSERT OR IGNORE INTO entries VALUES(?,'score',?,?,?,?,?)",'reward-'+id,me.id,r.team,JSON.stringify(reward),now,now))
  }else if(state!=='done')ops.push(sql('DELETE FROM entries WHERE id=?','reward-'+id))
  }
- await db.batch(ops)
- if(r.kind==="task"&&r.to&&r.to!==me.id)await notify(r.to,'tasks')
+ const spawned=[]
+ if(!id.startsWith('follow-')&&r.status!==state&&state===({event:'published',decision:'done',meeting:'closed',project:'done',task:'done'})[r.kind]&&(r.kind!=='event'||r.audience==='public')){
+ for(const rule of cc.taskRules||[]){
+ if(rule.kind!==r.kind||rule.match&&!r.title.toLowerCase().includes(rule.match.toLowerCase()))continue
+ const person=crew.find(u=>u.id===rule.person&&u.active&&volunteer(u)&&eligible(u))
+ if(!person)continue
+ const key='follow-'+rule.uid+'-'+id
+ const item={...Object.fromEntries(fields.map(f=>[f,''])),title:rule.title,to:person.id,deadline:new Date(now+10800000+rule.days*86400000).toISOString().slice(0,10),status:'open'}
+ spawned.push({index:ops.length,person:person.id})
+ ops.push(sql("INSERT OR IGNORE INTO entries VALUES(?,'task','owner',?,?,?,?)",key,person.team,JSON.stringify(item),now,now))
+ }
+ }
+ const committed=await db.batch(ops)
+ for(const s of spawned)if(committed[s.index].meta.changes)await notify(s.person,'tasks')
+ if(r.kind==="task" &&r.to&&r.to!==me.id)await notify(r.to,'tasks')
  return json({ok:true})
 }
 const flowDefaults={event:'manual',decision:'manual',eventCampaign:'off',taskReminder:'off'}
 async function dailyReminders(env,now=Date.now(),manual=false){
  const db=env.DB,sql=(q,...a)=>db.prepare(q).bind(...a)
+ await sql("DELETE FROM flags WHERE name GLOB 'rtc:*' AND json_extract(data,'$.expires')<?",now).run()
+ await sql("DELETE FROM flags WHERE name GLOB 'intake-limit:*' AND name<?",'intake-limit:'+Math.floor(now/86400000)+':').run()
  const cfg=JSON.parse((await sql("SELECT data FROM flags WHERE name='flows'").first())?.data||'{}')
  if(cfg.taskReminder!=='auto'&&!(manual&&cfg.taskReminder==='review'))return {created:0}
  if(await sql("SELECT id FROM entries WHERE id='lock'").first())return {created:0}
@@ -495,7 +522,7 @@ export default {async scheduled(controller,env){const result=await dailyReminder
  const data=await account.json()
  if(!data.me||!volunteer(data.me)||data.exam||data.me.noAcademy)return json({},403)
  }
- if(path.startsWith('/api/'))return ['/api/hq','/api/guest','/api/chapter','/api/public','/api/attachment','/api/site-copy','/api/site-design','/api/builder','/api/functions'].includes(path)?await api(req,env,path):json({},404)
+ if(path.startsWith('/api/'))return ['/api/hq','/api/live','/api/guest','/api/chapter','/api/public','/api/attachment','/api/site-copy','/api/site-design','/api/builder','/api/functions'].includes(path)?await api(req,env,path):json({},404)
  if(/^\/(ar|en)\//.test(path)){const designed=await serveDesignPage(req,env,path);if(designed)return designed}
  if(path==='/hq'||path==='/hq/')path='/hq.html'
  if(path.endsWith('/'))path+='index.html'
@@ -504,6 +531,6 @@ export default {async scheduled(controller,env){const result=await dailyReminder
  const type=({html:'text/html;charset=utf-8',css:'text/css',js:'text/javascript',png:'image/png',woff2:'font/woff2',svg:'image/svg+xml',webmanifest:'application/manifest+json',jpeg:'image/jpeg',jpg:'image/jpeg',webp:'image/webp',json:'application/json'})[path.split('.').pop()]||'text/plain;charset=utf-8'
  const bytes=Uint8Array.from(atob(assets[path]),c=>c.charCodeAt(0))
  const body=new Response(bytes).body.pipeThrough(new DecompressionStream('gzip'))
- return new Response(body,{headers:{'Content-Type':type,'X-Content-Type-Options':'nosniff','Cache-Control':path.includes('/_next/')?'public,max-age=86400':'no-cache','Referrer-Policy':'no-referrer',...(path==='/lab.html'?{'Content-Security-Policy':"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; frame-ancestors 'none'",'Cache-Control':'private, no-store'}:{}),...((path==='/chapter.html'||path==='/hq.html'||path==='/builder.html'||path==='/workspace-studio.html'||path==='/function-studio.html'||path==='/functions.html')?{'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'; frame-src 'self'; media-src 'self' blob:; img-src 'self' data:"}:{})}})
+ return new Response(body,{headers:{'Content-Type':type,'X-Content-Type-Options':'nosniff','Cache-Control':path.includes('/_next/')?'public,max-age=86400':'no-cache','Referrer-Policy':'no-referrer',...(path==='/lab.html'?{'Content-Security-Policy':"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; frame-ancestors 'none'",'Cache-Control':'private, no-store'}:{}),...((path==='/live.html'||path==='/chapter.html'||path==='/hq.html'||path==='/builder.html'||path==='/workspace-studio.html'||path==='/function-studio.html'||path==='/functions.html')?{'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'; frame-src 'self'; media-src 'self' blob:; img-src 'self' data:"}:{})}})
  }catch(e){return json({error:'تعذّر إتمام العملية. أعد المحاولة.'},500)}
 }}

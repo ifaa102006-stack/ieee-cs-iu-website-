@@ -1,5 +1,5 @@
 const fnId=(x,p)=>typeof x==='string'&&new RegExp('^'+p+'-[a-z0-9-]{8,60}$').test(x)
-const fnTypes=['text','textarea','number','date','checkbox','choice','reference']
+const fnTypes=['text','textarea','number','date','checkbox','choice','reference','email','tel','url','time']
 const fnRights=['read','create','update','delete']
 const fnText=(v,n)=>{if(typeof v!=='string'||v.length>n)throw Error('Invalid text');return v.trim()}
 function normalizeFunctions(raw,crew){
@@ -24,10 +24,10 @@ function normalizeFunctions(raw,crew){
  for(const q of a.acl){if(!q||typeof q.person!=='string'||!people.has(q.person)||seen.has(q.person)||!['own','all'].includes(q.scope)||!Array.isArray(q.rights)||q.rights.some(r=>!fnRights.includes(r)))throw Error('Invalid individual permission');seen.add(q.person);const rights=[...new Set(q.rights)];if(rights.length&&!rights.includes('read'))throw Error('Read permission required');x.acl.push({person:q.person,scope:q.scope,rights})}
  if(!Array.isArray(a.rules)||a.rules.length>5)throw Error('Up to 5 automations')
  x.rules=a.rules.map(r=>{
- if(!r||!fnId(r.id,'rule')||!['create','update'].includes(r.event)||!fnId(r.target,'app')||!['always','equals'].includes(r.condition)||!Array.isArray(r.map)||r.map.length>16)throw Error('Invalid automation')
- if(r.condition==='equals'&&!fields.has(r.field))throw Error('Invalid condition field')
+ if(!r||!fnId(r.id,'rule')||!['create','update'].includes(r.event)||!fnId(r.target,'app')||!['always','equals','contains','above','below','changed','becomes','empty'].includes(r.condition)||!Array.isArray(r.map)||r.map.length>16)throw Error('Invalid automation')
+ if(r.condition!=='always'&&!fields.has(r.field))throw Error('Invalid condition field')
  const mapped=new Set();const rules=r.map.map(m=>{if(!m||!fnId(m.to,'fld')||mapped.has(m.to)||!['field','constant','record'].includes(m.source))throw Error('Invalid mapping');mapped.add(m.to);if(m.source==='field'&&!fields.has(m.value))throw Error('Invalid source field');return {to:m.to,source:m.source,value:fnText(String(m.value??''),1200)}})
- return {id:r.id,event:r.event,target:r.target,condition:r.condition,field:r.condition==='equals'?r.field:'',value:fnText(String(r.value??''),200),enabled:r.enabled!==false,map:rules}
+ return {id:r.id,event:r.event,target:r.target,condition:r.condition,field:r.condition!=='always'?r.field:'',value:fnText(String(r.value??''),200),enabled:r.enabled!==false,map:rules}
  })
  if(new Set(x.rules.map(r=>r.id)).size!==x.rules.length)throw Error('Duplicate automation')
  apps.push(x)
@@ -59,11 +59,28 @@ async function fnValues(sql,apps,a,me,raw,old={},pending=null){
  else if(f.type==='choice'){if(!f.options.includes(n))throw Error('Invalid choice')}
  else if(f.type==='reference'){const t=apps.find(x=>x.id===f.target),r=pending?.app===f.target&&pending.row.id===n?{row:pending.row}:await fnRecord(sql,f.target,n);if(!r||!fnAllows(fnPermission(t,me),'read',r.row,me))throw Error('Reference not accessible')}
  else n=fnText(n,f.type==='textarea'?2000:250)
+ if(f.type==='email'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(n))throw Error('Invalid email')
+ if(f.type==='tel'&&!/^\+?[0-9 ()-]{6,25}$/.test(n))throw Error('Invalid phone')
+ if(f.type==='url'&&(!URL.canParse(n)||new URL(n).protocol!=='https:'))throw Error('HTTPS URL required')
+ if(f.type==='time'&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(n))throw Error('Invalid time')
  if(f.required&&n==='')throw Error('Required: '+f.label)
  v[f.id]=n
  }
  if(new TextEncoder().encode(JSON.stringify(v)).length>20000)throw Error('Record too large')
  return v
+}
+function matchesRule(r,values,prior){
+ const val=String(values[r.field]??''),old=String(prior?.[r.field]??'')
+ switch(r.condition){
+ case 'always':return true
+ case 'equals':return val===r.value
+ case 'contains':return !!r.value&&val.toLowerCase().includes(r.value.toLowerCase())
+ case 'above':case 'below':return !!val.trim()&&!!r.value.trim()&&Number.isFinite(+val)&&Number.isFinite(+r.value)&&(r.condition==='above'?+val>+r.value:+val<+r.value)
+ case 'changed':return !!prior&&old!==val
+ case 'becomes':return val===r.value&&old!==val
+ case 'empty':return val===''
+ default:return false
+ }
 }
 async function customFunctions(sql,db,req,input,me,audit){
  if(!volunteer(me))return json({error:'forbidden'},403)
@@ -90,7 +107,7 @@ async function customFunctions(sql,db,req,input,me,audit){
  const key=fnRowKey(a.id,record.id),data=JSON.stringify(record)
  const primary=existing?sql('UPDATE flags SET data=? WHERE name=? AND data=?',data,key,existing.raw):sql('INSERT INTO flags(name,data) SELECT ?,? WHERE (SELECT COUNT(*) FROM flags WHERE name LIKE ?)<300',key,data,prefix+'%')
  const ops=[primary],automations=[]
- for(const rule of a.rules.filter(r=>r.enabled&&r.event===action&&(r.condition==='always'||String(values[r.field]??'')===r.value))){
+ for(const rule of a.rules.filter(r=>r.enabled&&r.event===action&&matchesRule(r,values,existing?.row.values))){
  const t=apps.find(x=>x.id===rule.target),p=fnPermission(t,me)
  if(!fnAllows(p,'create',null,me)){automations.push({rule:rule.id,status:'skipped: target permission'});continue}
  const mapped=Object.fromEntries(rule.map.map(m=>[m.to,m.source==='field'?values[m.value]:m.source==='record'?record.id:m.value]).filter(([k,v])=>v!==undefined))

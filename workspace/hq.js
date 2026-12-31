@@ -155,7 +155,7 @@ function screenHTML(){
  switch(page){
  case 'calendarHQ':return calendarHQ()
  case 'connectHQ':return connections()+(admin?flowStudio():'')
- case 'home':return '<div class="line"><a class="button primary" href="/chapter.html">'+T('مركز الموافقات','Approvals')+'</a>'+(admin?'<a class="button" href="/chapter.html#studio">CS Studio</a>':'')+'</div>'+dashboard()+workspaceHome()
+ case 'home':return btn('guide',T('جولة تعريفية','Quick tour'),'0')+(D.assistant?btn('freeAI',T('مساعد الكتابة','Writing assistant')):'')+'<div class="line"><a class="button" href="/live.html">'+T('محادثة واتصال','Chat & calls')+'</a><a class="button primary" href="/chapter.html">'+T('مركز الموافقات','Approvals')+'</a>'+(admin?'<a class="button" href="/chapter.html#studio">CS Studio</a>':'')+'</div>'+dashboard()+workspaceHome()
  case 'people':return head(L(page),btn('requirements',T('شروط العضوية','Membership rules'))+btn('import','Excel')+btn('user',icon('plus')+T('إضافة حساب','Add account'),'','primary'))+'<div class="grid">'+D.users.map(u=>card(head(u.name,tag(u.pending?T('طلب جديد','Pending'):u.active?u.role:T('مجمّد','Frozen')))+'<p>'+h(u.team)+'</p><small>'+h(u.email)+'</small><div class="tools">'+btn('user',L('people'),u.id)+btn('preview','Access Preview',u.id)+(u.id!=='owner'&&u.active?btn('invite',T('رابط التفعيل','Activation link'),u.id,'primary')+btn('revoke',T('إلغاء الجلسات','Revoke sessions'),u.id):'')+'</div>')).join('')+'</div>'
  case 'org':return title+(admin?btn('sandbox','Sandbox Mode'):'')+'<div class="grid">'+teams().map(t=>card(head(t)+D.users.filter(u=>u.team===t&&u.active!==false).map(u=>'<div class="line"><div class="grow">'+h(u.name)+'</div>'+tag(u.role)+(admin?btn('user','↗',u.id):'')+'</div>').join(''))).join('')+'</div>'
  case 'galaxy':return title+'<div class="space" dir="ltr"><canvas></canvas>'+teams().map((t,i,a)=>'<button class="planet" data-act="team" data-id="'+h(t)+'" style="left:'+(50+34*Math.cos(i*6.28/a.length))+'%;top:'+(50+34*Math.sin(i*6.28/a.length))+'%">'+h(t)+'</button>').join('')+'</div>'+head(filter||L('plan'),btn('team',T('الكل','All')))+card(list(R.filter(r=>['goal','plan','project'].includes(r.kind)&&(!filter||r.team===filter))))
@@ -165,7 +165,7 @@ function screenHTML(){
  case 'passport':return title+qrLink({person:M.id})+'<div class="pass"><div class="eyebrow">IEEE CS IU · MEMBER</div><h1>'+h(M.name)+'</h1><b>'+h(M.id.slice(0,8).toUpperCase())+' · '+T('عضوية معتمدة محلياً','Chapter approved')+'</b></div><div class="tools"><a class="button primary" href="'+h(D.community)+'" rel="noreferrer" target="_blank">WhatsApp ↗</a>'+go('course')+go('event')+'</div>'
  case 'audit':return title+card(D.audit.map(x=>'<div class="line">'+h(name(x.actor))+' · '+h(L(x.action))+'<small>'+h(new Date(x.at).toLocaleString())+'</small></div>').join('')||empty())
  case 'security':return title+btn('mfa',T('التحقق بخطوتين','Two-step verification'))+card(head('Emergency Lockdown',btn('lock',D.locked?T('إلغاء القفل','Unlock'):T('تجميد الوصول','Lock'),'','danger'))+'<p>'+T('يمنع وصول باقي الحسابات لبيانات المنصة لحين رفع القفل.','Blocks workspace access for all other accounts until unlocked.')+'</p>'+go('audit'))
- case 'chat':return chatTools()+collection(page)
+ case 'chat':return '<a class="button primary" href="/live.html">'+T('محادثة واتصال مباشر','Chat & calls')+'</a>'+chatTools()+collection(page)
  case 'settings':return title+card(head(T('تفضيلات الإشعارات','Notification preferences'),btn('notificationPrefs',T('تخصيص','Customize')))+['tasks','messages','announcements'].map(k=>'<div class="line"><b class="grow">'+h(notificationLabel(k))+'</b>'+tag(D.notificationPrefs?.[k]===false?'OFF':'ON')+'</div>').join(''))+(D.pushKey&&D.local?card(head('Web Push',btn('testPush',T('اختبار','Test'))+btn('pushOn',T('تفعيل على الجهاز','Enable'))+btn('pushOff',T('إلغاء','Disable')))):'')+card(head(T('تنبيهات الجهاز أثناء فتح المنصة','Device alerts while workspace is open'),btn('alerts',localStorage.getItem(alertsKey())?'ON':'OFF')))+(admin?btn('policy',T('الغياب والامتحانات والنقاط','Attendance, exams & XP'),'','primary'):'')+card('<div class="tools">'+[['','Futuristic'],['light','Light'],['game','Gamified'],['pro','Professional']].map(([v,t])=>btn('theme',t,v)).join('')+'</div>'+input('intro','checkbox','yes',T('إيقاف الترحيب','Disable welcome')).replace('<input','<input '+(localStorage.skipHQ?'checked':''))+(D.local?btn('logout',T('خروج','Sign out'))+btn('revoke',T('تسجيل الخروج من جميع الأجهزة','Revoke all sessions'),M.id)+D.sessions.map(s=>'<p>'+h(s.agent)+' · '+h(new Date(s.created).toLocaleString())+'</p>').join(''):'<a class="button" href="/signout-with-chatgpt?return_to=/">Sign out</a>'))
  case 'inbox':return title+btn('refresh',T('تحديث','Refresh'))+card(list(R.filter(r=>r.to===M.id||r.kind==='announcement'&&r.status==='published'||r.kind==='reply'&&R.find(p=>p.id===r.parent)?.owner===M.id).slice(0,60)))
  case 'sim':return title+card('<form id="sim">'+input('fund','number',0,T('التمويل المتاح','Funding'))+input('fixed','number',0,T('التكاليف الثابتة','Fixed costs'))+input('cost','number',5,T('تكلفة المشارك','Per participant'))+input('count','number',100,T('عدد المشاركين','Participants'))+input('sponsor','number',100,T('قيمة باقة الرعاية','Sponsorship package'))+'</form><div id="result"></div>')
@@ -216,6 +216,7 @@ function detail(id){
  else if(r.kind==='meeting'&&full)states=['live','closed','open']
  else if(full)states=['open','progress','review','done','rejected']
  else if(r.kind==='task'&&r.to===M.id&&!done(r))states=['progress','review']
+ if(r.kind==='chat'&&(r.channel||r.to))html+='<a class="button primary" href="/live.html?to='+encodeURIComponent(r.channel?'group:'+r.channel:r.owner===M.id?r.to:r.owner)+'">'+T('فتح المحادثة والاتصال','Open chat & calls')+'</a>'
  if(r.kind==='chat')html+=(r.channelTitle?'<p># '+h(r.channelTitle)+'</p>':'')+chatMedia(r)
  if(r.kind==='campaign'&&r.date&&r.status==='done')html+=btn('calendar',T('أضف موعد النشر للتقويم','Add publishing date to calendar'),id)
  if(r.kind==='task'&&r.deadline||r.kind==='campaign'&&r.date)html+=btn('calendar',T('تذكير في تقويم الهاتف','Calendar reminder'),r.id)
@@ -284,6 +285,7 @@ document.addEventListener('click',async e=>{
  const g=D.channels.find(c=>c.id===id);if(!g)break
  dialog('# '+h(g.name),'<div style="overflow:auto;max-height:45vh">'+rows('chat').filter(r=>r.channel===id).map(r=>'<small>'+h(name(r.owner))+'</small>'+line(r)).join('')+'</div><textarea required maxlength="3000" name="body" placeholder="رسالة"></textarea>',async x=>{await api({action:'create',kind:'chat',title:x.body,to:'group:'+id});modal.close();await load();document.querySelector('[data-act="openGroup"][data-id="'+id+'"]')?.click()})
  break}
+ case 'guide':guideStep(Number(id));break
  case 'recordNote':await recordNote(id);break
  case 'fromChat':{
  const message=R.find(r=>r.id===id&&r.kind==='chat')
@@ -314,6 +316,13 @@ document.addEventListener('click',async e=>{
  case 'runFlow':await save({action:'runFlow',id});break
  case 'runCampaignFlow':await save({action:'runCampaignFlow',id});break
  case 'runReminders':{const r=await api({action:'runReminders'});await load();toast(T('تم إنشاء ','Created ')+r.created+T(' تذكير',' reminders'));break}
+ case 'applyDraft':{
+ const draft=$('#aiResult').value.trim()
+ if(!draft||!create(id))break
+ add(id)
+ modal.querySelector('[name=title]').value=draft.split('\n')[0].slice(0,100)
+ const text=modal.querySelector('[name=text]');if(text)text.value=draft.slice(0,3000)
+ break}
  case 'freeAI':freeAIUI();break
  case 'copyAI':await navigator.clipboard.writeText($('#aiResult').value);toast(T('تم النسخ','Copied'));break
  case 'testPush':await api({action:'testPush'});toast(T('أُرسل طلب الاختبار','Test queued'));break
@@ -574,7 +583,7 @@ function connections(){
  return head(L('connectHQ'))+'<div class="grid">'+card(head('Chair AI Copilot',tag(D.integrations.freeAI?T('حصة مجانية','Free quota'):T('محلي','Local')))+btn('offlineDraft',T('مسودة محلية','On-device draft'))+(D.integrations.freeAI?btn('freeAI',T('إنشاء مسودة بالذكاء الاصطناعي','Generate AI draft'),'','primary'):'')+(admin?btn('chairLocal',T('تحليل المهام وتجهيز الاجتماع','Analyse tasks and draft agenda')):'')+'<p class="muted">'+T('8 طلبات يومياً للفرع. لا تُرسل سجلات المتطوعين تلقائياً.','8 AI requests per day for the chapter. Volunteer records are never sent automatically.')+'</p>')+(admin?card(head(T('البريد والتقويم','Email & calendar'))+T('مسودات دعوة البريد من بطاقة العضو. نزّل ملف التقويم من تفاصيل المهام والاجتماعات.','Open an invitation email draft from a member card. Download calendar files from task and meeting details.')):'')+card(head(T('حسابات الفرع الرسمية','Official chapter accounts'))+'<div class="tools"><a class="button" rel="noopener noreferrer" target="_blank" href="https://www.instagram.com/ieee.cs.iu/">Instagram</a><a class="button" rel="noopener noreferrer" target="_blank" href="https://www.linkedin.com/company/ieee-computer-society-iu/">LinkedIn</a></div><p class="muted">'+T('النشر يدوي بحساب الفرع بعد اعتماد المسودة؛ لا تُحفظ كلمات مرور المنصات.','Publish manually from the chapter account after approval. Social passwords are not stored.')+'</p>')+'</div>'
 }
 function freeAIUI(){
- dialog('Chair AI Copilot','<p>'+T('أرسل نصاً غير سري فقط إلى نموذج Cloudflare. لا تضع كلمات مرور أو أسماء أو معلومات خاصة.','Send only non-confidential text to Cloudflare’s model. Do not include passwords, names or private information.')+'</p><textarea name="prompt" maxlength="1200" rows="5" required placeholder="'+h(T('مثال: اكتب إعلاناً لورشة برمجة للمبتدئين','Example: Draft a beginner coding workshop announcement'))+'"></textarea><label><input name="consent" type="checkbox" required> '+T('أوافق على إرسال النص إلى نموذج Cloudflare','I consent to sending this text to Cloudflare’s model')+'</label><textarea id="aiResult" rows="8" placeholder="'+h(T('المسودة القابلة للتعديل','Editable draft'))+'"></textarea>'+btn('copyAI',T('نسخ المسودة','Copy draft')),async x=>{const r=await api({action:'aiDraft',prompt:x.prompt,consent:x.consent==='on'});$('#aiResult').value=r.text})
+ dialog('Chair AI Copilot','<p>'+T('أرسل نصاً غير سري فقط إلى نموذج Cloudflare. لا تضع كلمات مرور أو أسماء أو معلومات خاصة.','Send only non-confidential text to Cloudflare’s model. Do not include passwords, names or private information.')+'</p><textarea name="prompt" maxlength="1200" rows="5" required placeholder="'+h(T('مثال: اكتب إعلاناً لورشة برمجة للمبتدئين','Example: Draft a beginner coding workshop announcement'))+'"></textarea><label><input name="consent" type="checkbox" required> '+T('أوافق على إرسال النص إلى نموذج Cloudflare','I consent to sending this text to Cloudflare’s model')+'</label><textarea id="aiResult" rows="8" placeholder="'+h(T('المسودة القابلة للتعديل','Editable draft'))+'"></textarea>'+btn('copyAI',T('نسخ المسودة','Copy draft'))+['task','meeting','event','announcement'].filter(create).map(k=>btn('applyDraft',L(k),k)).join(''),async x=>{const r=await api({action:'aiDraft',prompt:x.prompt,consent:x.consent==='on'});$('#aiResult').value=r.text})
  modal.querySelector('form button.primary').textContent=T('إنشاء','Generate')
 }
 function assistantDialog(){
@@ -817,4 +826,16 @@ async function recordNote(id){
 function chatTools(){
  const marked=rows('chat').filter(r=>localStorage.getItem('mark:'+M.id+':'+r.id))
  return '<div class="tools">'+(D.channels||[]).map(g=>btn('openGroup','# '+h(g.name),g.id)).join('')+btn('refresh',T('تحديث','Refresh'))+btn('chatSearch',T('بحث في الرسائل','Search chat'))+'</div>'+(marked.length?'<details><summary>'+T('الرسائل المحفوظة','Bookmarks')+'</summary>'+marked.map(line).join('')+'</details>':'')
+}
+
+function guideStep(index=0){
+ const steps=[
+ [T('يومك في الفرع','Your day'),T('ابدأ من الرئيسية. افتح مهامك وراجع الموعد، ثم غيّر الحالة إلى قيد التنفيذ. بعد رفع الملف اختر المراجعة.','Start at Home. Check your task deadlines, switch to in progress, upload your work and request review.'),'task'],
+ [T('تواصل مع فريقك','Talk to your team'),T('ادخل محادثة واتصال، اختر الشخص أو القناة ثم أرسل رسالة. للمكالمة، افتحوا نفس المحادثة واضغطوا اتصال. الكاميرا والميكروفون يحتاجان إذنك.','Open Chat & calls, choose a contact or channel and send a message. Both parties join the same chat for a call. Camera and microphone require your permission.'),'/live.html'],
+ [T('راجع النسخة المطلوبة','Review the current version'),T('في مركز الموافقات اقرأ الطلب قبل اعتماده. إذا احتاج لتعديل، اكتب ملاحظة واضحة. الاعتماد لا ينشر المحتوى تلقائياً.','Check each request before approval. Leave a clear note when requesting changes. Approval alone does not publish content.'),'/chapter.html'],
+ [T('الإنجازات والخصوصية','Recognition and privacy'),T('النقاط والأوسمة ظاهرة للفريق. التقييم التفصيلي منفصل. لا تشارك رابط تفعيلك أو تنقل المحادثات الخاصة.','Points and badges are shared with volunteers. Detailed reviews stay separate. Keep activation links and private messages private.'),'/chapter.html#rank'],
+ [T('جرّب الآن','Try it now'),T('افتح الإعدادات واضبط التنبيهات، ثم أرسل رسالة إلى ليدر التيم. يمكنك إعادة الجولة من الرئيسية بأي وقت.','Set your notification preferences and message your lead. Replay this tour anytime from Home.'),'settings']
+ ]
+ const [title,text,dest]=steps[index]
+ dialog(title,'<progress max="5" value="'+(index+1)+'"></progress><p>'+h(text)+'</p><div class="tools">'+(index?btn('guide',T('السابق','Back'),String(index-1)):'')+(dest.startsWith('/')?'<a class="button" href="'+dest+'">'+T('افتح الصفحة','Open page')+'</a>':btn('go',T('افتح الصفحة','Open page'),dest))+(index===4?btn('close',T('إنهاء','Finish'),'','primary'):btn('guide',T('التالي','Next'),String(index+1),'primary'))+'</div>')
 }

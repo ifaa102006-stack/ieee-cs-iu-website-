@@ -36,7 +36,15 @@ async function chapter(sql,db,x,me,crew,records,audit,now){
  const kind=x.kind,key='chapter:v1'
  if(x.action==='config'&&owner){
  if(cfg.rev!==x.rev)return fail()
- if(x.section==='route'){
+ if(x.section==='taskRule'){
+ if(!['event','decision','meeting','task','project'].includes(kind)||!valid(x.person)||!plain(x.title)||!Number.isInteger(x.days)||x.days<0||x.days>365||(cfg.taskRules||[]).length>=15)return fail()
+ cfg.taskRules=[...(cfg.taskRules||[]),{uid:crypto.randomUUID(),kind,person:x.person,title:plain(x.title).slice(0,160),days:x.days,match:plain(x.match).slice(0,100)}]
+ }else if(x.section==='removeRule'){
+ cfg.taskRules=(cfg.taskRules||[]).filter(r=>r.uid!==x.uid)
+ }else if(x.section==='calls'){
+ if(![2,3,4].includes(x.size))return fail()
+ cfg.calls=!!x.enabled;cfg.callSize=x.size
+ }else if(x.section==='route'){
  if(!routes.includes(kind)||!['all','any','sequence','majority'].includes(x.mode)||!Array.isArray(x.ids)||!x.ids.every(valid)||new Set(x.ids).size!==x.ids.length)return fail()
  cfg.versions={...cfg.versions,[kind]:crypto.randomUUID()};cfg.flows[kind]=x.ids;cfg.modes={...cfg.modes,[kind]:x.mode}
  }else if(x.section==='grant'){
@@ -58,7 +66,7 @@ async function chapter(sql,db,x,me,crew,records,audit,now){
  if(x.target==='join')cfg.open=!x.closed
  }else if(x.section==='limits'){
  if(!Number.isInteger(x.ai)||x.ai<0||x.ai>8||!Array.isArray(x.levels)||!x.levels.length||x.levels.length>20||x.levels.some((n,i)=>!Number.isInteger(n)||n<1||i&&n<=x.levels[i-1]))return fail()
- cfg.ai=x.ai;cfg.levels=x.levels
+ cfg.ai=x.ai;cfg.levels=x.levels;cfg.guide=plain(x.guide).slice(0,450);cfg.allowSchema=!!x.allowSchema;cfg.aiAll=!!x.aiAll
  }else return fail()
  cfg.rev=crypto.randomUUID()
  const ok=await sql("INSERT INTO flags VALUES(?,?) ON CONFLICT(name) DO UPDATE SET data=excluded.data WHERE json_extract(data,'$.rev')=? RETURNING name",key,JSON.stringify(cfg),x.rev||'').first()
